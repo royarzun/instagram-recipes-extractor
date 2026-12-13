@@ -282,6 +282,8 @@ test("API de tableros: validar, crear, renombrar, borrar y guardar posts", async
   assert.equal(repetido.status, 409);
   assert.equal((await repetido.json()).error, "Ya tienes un tablero con ese nombre.");
   assert.deepEqual((await (await pedir("/api/tableros")).json()).map((t: { nombre: string }) => t.nombre), ["Cenas rápidas"]);
+  assert.equal((await crear("Caf\u00e9")).status, 200);
+  assert.equal((await crear("Cafe\u0301")).status, 409, "NFC y NFD son el mismo nombre");
 
   assert.equal((await pedir(`/api/tableros/${cenas.id}`, "PUT", { nombre: "Rápidas" })).status, 200);
   assert.equal((await pedir("/api/tableros/999", "PUT", { nombre: "Otro" })).status, 404);
@@ -291,6 +293,7 @@ test("API de tableros: validar, crear, renombrar, borrar y guardar posts", async
   almacen.guardarRecetas(AAA, [normalizar(recetaIA(), [])]);
   assert.equal((await pedir(`/api/posts/${AAA}/tableros`, "PUT", { tableros: [cenas.id, 999] })).status, 400);
   assert.equal((await pedir(`/api/posts/${AAA}/tableros`, "PUT", { tableros: [cenas.id] })).status, 200);
+  assert.equal((await pedir(`/api/posts/${AAA}/tableros`, "PUT", { tableros: Array.from({ length: 201 }, (_, i) => i + 1) })).status, 400);
   assert.equal((await pedir(`/api/posts/ZZZZZ/tableros`, "PUT", { tableros: [] })).status, 404);
   const [resumen] = await (await pedir("/api/recetas")).json();
   assert.deepEqual(resumen.tableros, [cenas.id]);

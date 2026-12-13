@@ -76,7 +76,7 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
     return r;
   };
   const nombreTablero = async (c: { req: { json(): Promise<unknown> } }) => {
-    const nombre = z.object({ nombre: z.string() }).parse(await c.req.json()).nombre.trim();
+    const nombre = z.object({ nombre: z.string() }).parse(await c.req.json()).nombre.trim().normalize("NFC");
     if (!nombre) throw falla(400, "Ponle un nombre al tablero.");
     if (nombre.length > 40) throw falla(400, "El nombre puede tener hasta 40 letras.");
     return nombre;
@@ -104,7 +104,7 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
   });
   app.put("/api/posts/:codigo/tableros", async (c) => {
     const x = codigo(c);
-    const { tableros } = z.object({ tableros: z.array(z.number()) }).parse(await c.req.json());
+    const { tableros } = z.object({ tableros: z.array(z.number()).max(200) }).parse(await c.req.json());
     almacen.ponerTableros(x, tablerosValidos(tableros));
     return c.json({ ok: true });
   });
@@ -134,7 +134,7 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
 
   app.get("/api/posts", (c) => c.json(almacen.posts()));
   app.post("/api/posts", async (c) => {
-    const { enlaces, conVideo, tableros } = z.object({ enlaces: z.string().max(200_000), conVideo: z.boolean(), tableros: z.array(z.number()).default([]) }).parse(await c.req.json());
+    const { enlaces, conVideo, tableros } = z.object({ enlaces: z.string().max(200_000), conVideo: z.boolean(), tableros: z.array(z.number()).max(200).default([]) }).parse(await c.req.json());
     const codigos = codigosEn(enlaces);
     if (!codigos.length) throw falla(400, "No encontré ningún enlace de Instagram. Debe verse como instagram.com/p/… o instagram.com/reel/…");
     tablerosValidos(tableros);
@@ -149,7 +149,9 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
     const conArchivo = video instanceof File && video.size > 0;
     if (!texto && !conArchivo) throw falla(400, "Pega el texto de la receta o elige un video.");
     const deInstagram = codigosEn(enlace)[0];
-    const tableros = tablerosValidos(f.getAll("tableros").map(Number));
+    const pedidos = f.getAll("tableros");
+    if (pedidos.length > 200) throw falla(400, "Son demasiados tableros.");
+    const tableros = tablerosValidos(pedidos.map(Number));
     const id = deInstagram ?? `manual-${randomBytes(6).toString("hex")}`;
     if (almacen.tieneEdiciones(id)) throw falla(409, "Ese post tiene recetas editadas por ti. Restaura la versión original antes de reemplazarlo.");
     if (almacen.post(id)?.estado === "procesando") throw falla(409, "Ese post se está procesando. Espera a que termine.");

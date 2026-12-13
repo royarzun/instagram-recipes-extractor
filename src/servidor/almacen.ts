@@ -34,7 +34,8 @@ export class Almacen {
         id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL UNIQUE COLLATE NOCASE, creado TEXT NOT NULL DEFAULT (datetime('now')));
       CREATE TABLE IF NOT EXISTS tablero_posts (
         tablero INTEGER NOT NULL REFERENCES tableros(id) ON DELETE CASCADE, post TEXT NOT NULL REFERENCES posts(codigo) ON DELETE CASCADE,
-        agregado TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (tablero, post));`);
+        agregado TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (tablero, post));
+      CREATE INDEX IF NOT EXISTS tablero_posts_post ON tablero_posts(post);`);
     // Bibliotecas creadas antes de registrar el modelo.
     if (!this.#db.prepare("SELECT 1 FROM pragma_table_info('recetas') WHERE name = 'modelo'").get()) this.#db.exec("ALTER TABLE recetas ADD COLUMN modelo TEXT");
     // Si el servidor se apagó a medio proceso, se retoma.
