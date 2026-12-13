@@ -1,16 +1,43 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { Post, Resumen } from "../comun/receta.ts";
 import { api, mensajeDe, useApi } from "./api.ts";
-import { Cabecera, Foto } from "./piezas.tsx";
+import type { TableroPropio } from "../comun/tableros.ts";
+import { Cabecera, Foto, Icono } from "./piezas.tsx";
+import { CrearTablero } from "./GuardarEn.tsx";
 
 const ESTADOS = { pendiente: "En espera", procesando: "Procesando…", listo: "Lista", error: "Con problema" } as const;
+
+type Propios = { propios: TableroPropio[] | null; error: string | null; recargar: () => Promise<void> };
+
+function ElegirTableros({ elegidos, cambiar, propios: { propios, error, recargar } }: { elegidos: number[]; cambiar: (ids: number[]) => void; propios: Propios }) {
+  const [creando, setCreando] = useState(false);
+  return (
+    <fieldset className="elegir-tableros">
+      <legend>Guardar en (opcional)</legend>
+      <div className="fichitas">
+        {propios?.map((t) => {
+          const marcado = elegidos.includes(t.id);
+          return <button key={t.id} type="button" className="fichita" aria-pressed={marcado}
+            onClick={() => cambiar(marcado ? elegidos.filter((x) => x !== t.id) : [...elegidos, t.id])}>{t.nombre}</button>;
+        })}
+        <button type="button" className="fichita" onClick={() => setCreando(true)}><Icono de="agregar" />Nuevo</button>
+      </div>
+      {error && <p className="aviso" role="alert">No pudimos cargar tus tableros. {error}</p>}
+      {creando && <CrearTablero cerrar={() => setCreando(false)} creado={(t) => { setCreando(false); cambiar([...elegidos, t.id]); void recargar(); }} />}
+    </fieldset>
+  );
+}
 
 export function Agregar() {
   const [enlaces, setEnlaces] = useState("");
   const [conVideo, setConVideo] = useState(true);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [tableros, setTableros] = useState<number[]>([]);
+  const [tablerosManual, setTablerosManual] = useState<number[]>([]);
   const { datos: posts, error, recargar } = useApi<Post[]>("/posts");
+  const { datos: propios, error: errorPropios, recargar: recargarPropios } = useApi<TableroPropio[]>("/tableros");
+  const tablerosPropios = { propios, error: errorPropios, recargar: recargarPropios };
   const { datos: recetas, recargar: recargarRecetas } = useApi<Resumen[]>("/recetas");
   const listos = posts?.filter((p) => p.estado === "listo").length ?? 0;
   useEffect(() => { void recargarRecetas(); }, [listos, recargarRecetas]);
@@ -31,12 +58,16 @@ export function Agregar() {
     [r.nuevos && `${r.nuevos} ${r.nuevos === 1 ? "post agregado" : "posts agregados"}.`, r.repetidos && `${r.repetidos} ya ${r.repetidos === 1 ? "estaba" : "estaban"} en tu biblioteca.`].filter(Boolean).join(" ");
 
   const enviar = (e: FormEvent) => { e.preventDefault(); void hacer(async () => {
-    const r = await api<{ nuevos: number; repetidos: number }>("/posts", "POST", { enlaces, conVideo });
+    const r = await api<{ nuevos: number; repetidos: number }>("/posts", "POST", { enlaces, conVideo, tableros });
     setEnlaces("");
+    setTableros([]);
     return contar(r);
   }); };
   const enviarManual = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const form = e.currentTarget; void hacer(async () => {
-    await api("/posts/manual", "POST", new FormData(form));
+    const datos = new FormData(form);
+    for (const id of tablerosManual) datos.append("tableros", String(id));
+    await api("/posts/manual", "POST", datos);
+    setTablerosManual([]);
     form.reset();
     return "Agregado.";
   }); };
@@ -51,6 +82,7 @@ export function Agregar() {
         <p className="suave">Puedes pegar varios a la vez.</p>
         <label className="casilla"><input type="checkbox" checked={conVideo} onChange={(e) => setConVideo(e.target.checked)} />
           <span>Analizar siempre el video<small>Agrega un clip a cada paso. Sin esto, el video solo se usa si el texto no alcanza: es más rápido y gasta menos.</small></span></label>
+        <ElegirTableros elegidos={tableros} cambiar={setTableros} propios={tablerosPropios} />
         <button className="fuerte ancho" disabled={ocupado}>Agregar</button>
       </form>
       <details>
@@ -60,6 +92,7 @@ export function Agregar() {
           <label htmlFor="texto">Texto del post</label><textarea id="texto" name="texto" rows={5} />
           <label htmlFor="video">Video</label><input id="video" name="video" type="file" accept="video/*" />
           <label htmlFor="enlace">Enlace original (opcional)</label><input id="enlace" name="enlace" inputMode="url" />
+          <ElegirTableros elegidos={tablerosManual} cambiar={setTablerosManual} propios={tablerosPropios} />
           <button disabled={ocupado}>Subir</button>
         </form>
       </details>
