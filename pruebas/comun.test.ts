@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agrupar, formatoCantidad, textoCantidad } from "../src/comun/porciones.ts";
 import { nombreFoto, portadaDe } from "../src/comun/foto.ts";
+import type { Resumen } from "../src/comun/receta.ts";
+import { enInicio, tablerosDe } from "../src/comun/tableros.ts";
 import { codigosEn } from "../src/servidor/instagram.ts";
 import { ingrediente } from "./ayuda.ts";
 
@@ -39,4 +41,45 @@ test("la foto es la elegida; si no, el final del último paso con clip", () => {
   assert.deepEqual(portadaDe({ pasos, portada: { video: 1, segundo: 2 } }), { video: 1, segundo: 2 });
   assert.equal(portadaDe({ pasos: [paso(null)] }), null);
   assert.equal(nombreFoto({ video: 2, segundo: 6.3 }), "02-63.jpg");
+});
+
+const resumen = (id: number, mas: Partial<Resumen> = {}): Resumen => ({
+  id, codigo: `C${id}`, titulo: `Receta ${id}`, clase: "receta", tipo_plato: "plato principal", ingrediente_principal: "pollo", dieta: [],
+  minutos: 30, miniatura: `/archivos/C${id}/01.jpg`, autor: null, busqueda: "", tableros: [], creado: "2026-01-01 12:00:00", ...mas,
+});
+const AHORA = new Date("2026-12-13T12:00:00Z");
+
+test("tableros automáticos: cada regla, y vacíos fuera", () => {
+  const recetas = [
+    resumen(1, { tipo_plato: "postre", minutos: 15, creado: "2026-12-10 08:00:00" }),
+    resumen(2, { tipo_plato: "postre", minutos: 20 }),
+    resumen(3, { minutos: null, clase: "incompleta" }),
+    resumen(4, { clase: "no_receta", tipo_plato: "otro", minutos: 5, creado: "2026-12-12 08:00:00" }),
+    resumen(5, { creado: "2026-11-29 11:59:00" }),
+  ];
+  const t = tablerosDe(recetas, [], AHORA);
+  const ids = (clave: string) => t.find((x) => x.clave === clave)?.recetas.map((r) => r.id);
+  assert.deepEqual(t.map((x) => x.clave), ["auto:recientes", "auto:rapidas", "auto:tipo:plato principal", "auto:tipo:postre", "auto:revisar"]);
+  assert.deepEqual(ids("auto:recientes"), [1], "14 días exactos; las que no son receta no cuentan");
+  assert.deepEqual(ids("auto:rapidas"), [1, 2]);
+  assert.deepEqual(ids("auto:tipo:postre"), [1, 2]);
+  assert.equal(t.find((x) => x.clave === "auto:tipo:postre")!.nombre, "Postre");
+  assert.equal(ids("auto:tipo:otro"), undefined, "un tipo que solo tiene no-recetas no aparece");
+  assert.deepEqual(ids("auto:revisar"), [3, 4]);
+  assert.equal(t.find((x) => x.clave === "auto:sin-tablero"), undefined, "sin tableros propios no hay «Sin tablero»");
+  assert.ok(t.every((x) => x.automatico));
+});
+
+test("tableros propios: van primero, aunque estén vacíos, y activan «Sin tablero»", () => {
+  const recetas = [resumen(1, { tableros: [7], miniatura: null }), resumen(2, { tableros: [7] }), resumen(3)];
+  const t = tablerosDe(recetas, [{ id: 8, nombre: "Vacío", creado: "" }, { id: 7, nombre: "Fiesta", creado: "" }], AHORA);
+  assert.deepEqual(t.slice(0, 2).map((x) => [x.clave, x.nombre, x.automatico]), [["8", "Vacío", false], ["7", "Fiesta", false]]);
+  assert.deepEqual(t[1]!.recetas.map((r) => r.id), [1, 2]);
+  assert.equal(t[1]!.portada, "/archivos/C2/01.jpg", "la portada es la receta más reciente que tiene foto");
+  assert.equal(t[0]!.portada, null);
+  assert.deepEqual(t.find((x) => x.clave === "auto:sin-tablero")!.recetas.map((r) => r.id), [3]);
+});
+
+test("el inicio deja fuera lo que no es receta", () => {
+  assert.deepEqual(enInicio([resumen(1), resumen(2, { clase: "no_receta" }), resumen(3, { clase: "incompleta" })]).map((r) => r.id), [1, 3]);
 });
