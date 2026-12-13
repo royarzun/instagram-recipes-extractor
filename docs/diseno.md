@@ -47,3 +47,13 @@ Planificación semanal, lista de compras, despensa, TikTok, YouTube y entrar con
 - Al menos 8 de cada 10 recetas cocinables sin corregir.
 - Al menos 8 de cada 10 clips muestran la acción correcta, con 1 segundo de error como máximo.
 - El método funciona con al menos dos LLM distintos.
+
+## Interfaz
+
+- La comida es la interfaz: fotos y clips grandes, verde profundo de fondo para que resalten y amarillo para lo que hay que
+  ver o tocar primero.
+- La foto de una receta es el final de su último clip: suele mostrar el plato listo y sin el título encima. Se puede cambiar
+  al editar.
+- Cada paso lleva una foto del momento en que ocurre, y se reproduce ahí mismo al tocarla. Las fotos se conservan aunque se
+  borre el video.
+- Lo que calculó la IA se marca con "≈" y una leyenda, en vez de repetir "estimado" en cada línea.

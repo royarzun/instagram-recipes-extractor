@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, mensajeDe, useApi } from "./api.ts";
+import { Cabecera } from "./piezas.tsx";
 
 interface Datos { proveedor: string | null; modelo: string | null; proveedores: { id: string; nombre: string; modeloPorDefecto: string | null }[] }
 
@@ -26,15 +27,15 @@ export function Ajustes() {
     return () => { vigente = false; };
   }, [proveedor]);
 
-  if (error) return <p className="aviso" role="alert">{error}</p>;
-  if (!datos) return <p className="suave">Cargando…</p>;
+  if (!datos) return <><Cabecera titulo="Ajustes" /><div className="pagina angosto">{error && <p className="aviso" role="alert">{error}</p>}</div></>;
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
     try { await api("/ajustes", "PUT", { proveedor, modelo }); setAviso("Guardado. Se usará desde el próximo post."); } catch (err) { setAviso(mensajeDe(err)); }
   };
   return (
-    <div className="angosto">
-      <h1>Ajustes</h1>
+    <>
+    <Cabecera titulo="Ajustes" />
+    <div className="pagina angosto">
       {!datos.proveedores.length ? <p className="aviso">No hay ningún LLM configurado. Agrega una API key al archivo <code>.env</code> y reinicia la app.</p> : (
         <form onSubmit={guardar}>
           <label htmlFor="proveedor">LLM que arma las recetas</label>
@@ -44,10 +45,11 @@ export function Ajustes() {
           <input id="modelo" list="modelos" value={modelo} onChange={(e) => setModelo(e.target.value)} required autoCapitalize="off" autoCorrect="off" spellCheck={false} />
           <datalist id="modelos">{modelos.map((m) => <option key={m} value={m} />)}</datalist>
           <p className="suave">Tiene que aceptar imágenes. Las API keys se configuran en el archivo <code>.env</code> y nunca pasan por esta página.</p>
-          <button className="fuerte">Guardar</button>
+          <button className="fuerte ancho">Guardar</button>
         </form>
       )}
       <p role="status" className={aviso ? "aviso" : "oculto"}>{aviso}</p>
     </div>
+    </>
   );
 }

@@ -44,6 +44,8 @@ export const RespuestaIA = z.object({
 /** Lo que se guarda y se edita: los pasos apuntan a segundos del video. */
 export const Receta = z.object({
   ...recetaBase,
+  /** Momento del video elegido como foto. Sin esto se usa el final del último paso. */
+  portada: z.object({ video: z.number().int().min(1).max(99), segundo: z.number().min(0).max(9999) }).nullable().optional(),
   pasos: z.array(z.object({
     ...pasoBase,
     clip: z.object({ video: z.number().int().min(1), inicio: z.number().min(0), fin: z.number().min(0) }).nullable(),
@@ -76,6 +78,6 @@ export interface RecetaGuardada { id: number; editada: boolean; datos: Receta; p
 
 /** Versión corta para la biblioteca. */
 export interface Resumen {
-  id: number; titulo: string; clase: Receta["clase"]; tipo_plato: string; ingrediente_principal: string;
+  id: number; codigo: string; titulo: string; clase: Receta["clase"]; tipo_plato: string; ingrediente_principal: string;
   dieta: string[]; minutos: number | null; miniatura: string | null; autor: string | null; busqueda: string;
 }

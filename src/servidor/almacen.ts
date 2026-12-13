@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { nombreFoto, portadaDe } from "../comun/foto.ts";
 import { Receta, type Post, type RecetaGuardada, type Resumen } from "../comun/receta.ts";
 
 type Fila = Record<string, any>;
@@ -81,6 +82,10 @@ export class Almacen {
     return f ? { id: f.id, editada: f.editada != null, datos: JSON.parse(f.editada ?? f.original), post: this.post(f.post)! } : null;
   }
 
+  recetasDe(codigo: string): Receta[] {
+    return (this.#db.prepare("SELECT coalesce(editada, original) datos FROM recetas WHERE post = ?").all(codigo) as Fila[]).map((f) => JSON.parse(f.datos));
+  }
+
   editarReceta(id: number, datos: Receta): boolean {
     return this.#db.prepare("UPDATE recetas SET editada = ? WHERE id = ?").run(JSON.stringify(Receta.parse(datos)), id).changes === 1;
   }
@@ -91,11 +96,10 @@ export class Almacen {
     return (this.#db.prepare(`SELECT r.id, coalesce(r.editada, r.original) datos, p.autor, p.miniatura, p.codigo FROM recetas r
       JOIN posts p ON p.codigo = r.post ORDER BY p.orden DESC, r.id`).all() as Fila[]).map((f) => {
       const d: Receta = JSON.parse(f.datos);
-      // Si el post trae varios videos, cada receta muestra el suyo.
-      const video = d.pasos.find((p) => p.clip)?.clip?.video ?? 1;
+      const portada = portadaDe(d);
       return {
-        id: f.id, titulo: d.titulo, clase: d.clase, tipo_plato: d.tipo_plato, ingrediente_principal: d.ingrediente_principal, dieta: d.dieta,
-        minutos: d.minutos.valor, autor: f.autor, miniatura: f.miniatura ? `/archivos/${f.codigo}/${String(video).padStart(2, "0")}.jpg` : null,
+        id: f.id, codigo: f.codigo, titulo: d.titulo, clase: d.clase, tipo_plato: d.tipo_plato, ingrediente_principal: d.ingrediente_principal, dieta: d.dieta,
+        minutos: d.minutos.valor, autor: f.autor, miniatura: f.miniatura ? `/archivos/${f.codigo}/${portada ? nombreFoto(portada) : f.miniatura}` : null,
         busqueda: sinTildes([d.titulo, d.tipo_plato, d.ingrediente_principal, ...d.dieta, f.autor ?? "", ...d.ingredientes.map((i) => i.nombre)].join(" ")),
       };
     });

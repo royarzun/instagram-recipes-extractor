@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agrupar, formatoCantidad, textoCantidad } from "../src/comun/porciones.ts";
+import { nombreFoto, portadaDe } from "../src/comun/foto.ts";
 import { codigosEn } from "../src/servidor/instagram.ts";
 import { ingrediente } from "./ayuda.ts";
 
@@ -29,4 +30,13 @@ test("encuentra los enlaces de Instagram dentro de cualquier texto, sin repetir"
   assert.deepEqual(codigosEn(`mira https://www.instagram.com/p/CpFrFVuJ2K2/?img_index=1 y instagram.com/reel/Abc_12-3/
     https://www.instagram.com/alguien/reels/XYZ12345?igsh=a https://instagram.com/p/CpFrFVuJ2K2`), ["CpFrFVuJ2K2", "Abc_12-3", "XYZ12345"]);
   assert.deepEqual(codigosEn("https://www.instagram.com/alguien/ https://ejemplo.com/p/CpFrFVuJ2K2"), []);
+});
+
+test("la foto es la elegida; si no, el final del último paso con clip", () => {
+  const paso = (clip: { video: number; inicio: number; fin: number } | null) => ({ texto: "", estimado: false, ingredientes: [], clip });
+  const pasos = [paso({ video: 1, inicio: 1, fin: 3 }), paso({ video: 2, inicio: 4, fin: 6.5 }), paso(null)];
+  assert.deepEqual(portadaDe({ pasos }), { video: 2, segundo: 6.3 });
+  assert.deepEqual(portadaDe({ pasos, portada: { video: 1, segundo: 2 } }), { video: 1, segundo: 2 });
+  assert.equal(portadaDe({ pasos: [paso(null)] }), null);
+  assert.equal(nombreFoto({ video: 2, segundo: 6.3 }), "02-63.jpg");
 });

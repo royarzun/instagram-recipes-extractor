@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Clip as TClip } from "../comun/receta.ts";
 
 /** Reproduce en repetición, y sin sonido, solo un tramo del video. */
-export function Clip({ fuente, clip, poster, controles = false }: { fuente: string; clip: TClip | null; poster?: string; controles?: boolean }) {
+export function Clip({ fuente, clip, poster }: { fuente: string; clip: TClip | null; poster?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = ref.current;
@@ -19,5 +19,5 @@ export function Clip({ fuente, clip, poster, controles = false }: { fuente: stri
     vigilar();
     return () => { cancelAnimationFrame(cuadro); v.removeEventListener("ended", ir); v.removeEventListener("loadedmetadata", ir); };
   }, [clip, fuente]);
-  return <video ref={ref} src={fuente} poster={poster} muted playsInline preload="metadata" controls={controles} />;
+  return <video ref={ref} src={fuente} poster={poster} muted playsInline preload="auto" />;
 }

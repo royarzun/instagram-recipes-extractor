@@ -1,4 +1,5 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, readdir, rename, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -65,7 +66,14 @@ export function aClip(video: number | null, desde: number | null, hasta: number 
   return { video, inicio: redondo(inicio), fin: redondo(Math.max(instante(hasta) + 0.03, inicio + CLIP_MINIMO)) };
 }
 
-export async function crearMiniatura(video: string, destino: string): Promise<void> {
-  const t = Math.min(0.5, (await duracion(video)) / 2);
-  await ejecutar("ffmpeg", ["-v", "error", "-y", "-ss", String(t), "-i", video, "-frames:v", "1", "-vf", "scale=640:-2", destino]);
+/** Guarda como JPG el cuadro de ese segundo. Escribe aparte y renombra, para que nadie lea una foto a medias. */
+export async function crearFoto(video: string, segundo: number, destino: string): Promise<void> {
+  const t = Math.max(0, Math.min(segundo, (await duracion(video)) - 0.15));
+  const tmp = `${destino}.${randomUUID()}.tmp`;
+  try {
+    await ejecutar("ffmpeg", ["-v", "error", "-y", "-ss", String(t), "-i", video, "-frames:v", "1", "-vf", "scale=720:-2", "-q:v", "4", "-f", "image2", "-update", "1", tmp]);
+    await rename(tmp, destino);
+  } finally { await rm(tmp, { force: true }); }
 }
+
+export const crearMiniatura = (video: string, destino: string) => crearFoto(video, 0.5, destino);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -145,4 +146,24 @@ test("lo que quedó a medias al apagar se retoma", () => {
   const b = new Almacen(archivo);
   assert.equal(b.siguientePendiente()?.codigo, AAA);
   b.cerrar();
+});
+
+test("las fotos salen del video al pedirlas, y siguen estando después de borrarlo", async () => {
+  const CCC = "CCCCC", carpeta = path.join(tmp, CCC);
+  mkdirSync(carpeta, { recursive: true });
+  execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=180x320:r=30:d=8", "-pix_fmt", "yuv420p", path.join(carpeta, "01.mp4")]);
+  const { proveedor } = proveedorFalso({ recetas: [recetaIA({ pasos: [paso("Batir", { video: 1, desde: 2, hasta: 4 }), paso("Servir", { video: 1, desde: 6, hasta: 9 })] })] });
+  const { almacen, cola, pedir } = montar(proveedor);
+  almacen.agregarPost({ codigo: CCC, url: null, conVideo: true });
+  await cola.avisar();
+  const portada = almacen.resumenes()[0]!.miniatura!;
+  assert.match(portada, /^\/archivos\/CCCCC\/01-\d+\.jpg$/);
+  const varias = await Promise.all([portada, portada, `/archivos/${CCC}/01-9999.jpg`].map((x) => pedir(x)));
+  assert.deepEqual(varias.map((r) => [r.status, r.headers.get("content-type")]), Array(3).fill([200, "image/jpeg"]));
+  assert.equal((await pedir(`/archivos/${CCC}/07-10.jpg`)).status, 404);
+
+  assert.equal((await pedir(`/api/posts/${CCC}/videos`, "DELETE")).status, 200);
+  assert.equal(existsSync(path.join(carpeta, "01.mp4")), false);
+  const pasos = almacen.receta(1)!.datos.pasos;
+  for (const { clip } of pasos) assert.equal((await pedir(`/archivos/${CCC}/01-${Math.round((clip!.inicio + clip!.fin) / 2 * 10)}.jpg`)).status, 200);
 });

@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -10,6 +10,7 @@ import { z } from "zod";
 import { Receta } from "../comun/receta.ts";
 import type { Almacen } from "./almacen.ts";
 import type { Cola } from "./cola.ts";
+import { asegurarFoto, asegurarFotos } from "./fotos.ts";
 import { codigosEn, esCodigo, urlDe } from "./instagram.ts";
 import type { Proveedor } from "./llm/proveedor.ts";
 import { aSchemaOrg } from "./schemaorg.ts";
@@ -18,7 +19,7 @@ import { duracion } from "./video.ts";
 interface Partes { almacen: Almacen; cola: Cola; proveedores: Proveedor[]; videos: string; web: string; contrasena: string }
 
 const TIPOS: Record<string, string> = { ".mp4": "video/mp4", ".jpg": "image/jpeg", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".png": "image/png" };
+  ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".png": "image/png", ".woff2": "font/woff2" };
 
 const falla = (status: 400 | 401 | 403 | 404 | 409, message: string) => new HTTPException(status, { message });
 const iguales = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
@@ -113,6 +114,8 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
       const ruta = path.join(carpeta, "01.mp4"), nuevo = path.join(carpeta, "nuevo.mp4");
       await writeFile(nuevo, video.stream());
       try { await duracion(nuevo); } catch { await rm(nuevo, { force: true }); throw falla(400, "Ese archivo no es un video válido."); }
+      // Las fotos del video anterior ya no corresponden.
+      for (const n of await readdir(carpeta)) if (/^\d\d(-\d+)?\.jpg$/.test(n)) await rm(path.join(carpeta, n), { force: true });
       await rm(ruta, { force: true });
       await rename(nuevo, ruta);
     }
@@ -144,6 +147,7 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
   app.delete("/api/posts/:codigo/videos", async (c) => {
     const x = codigo(c);
     libre(x);
+    await asegurarFotos(path.join(videos, x), almacen.recetasDe(x));
     for (const v of almacen.post(x)!.videos) await rm(path.join(videos, x, v), { force: true });
     almacen.cambiarPost(x, { videos: [] });
     return c.json({ ok: true });
@@ -167,13 +171,14 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
 
   app.all("/api/*", () => { throw falla(404, "No existe."); });
 
-  app.get("/archivos/:codigo/:nombre", (c) => {
+  app.get("/archivos/:codigo/:nombre", async (c) => {
     const { codigo: x, nombre } = c.req.param();
-    if (!esCodigo(x) || !/^\d\d\.(mp4|jpg)$/.test(nombre)) throw falla(404, "No existe.");
-    return archivo(path.join(videos, x, nombre), c.req.header("range"), "private, no-cache");
+    if (!esCodigo(x) || !/^\d\d(\.mp4|(-\d{1,5})?\.jpg)$/.test(nombre)) throw falla(404, "No existe.");
+    if (nombre.includes("-")) await asegurarFoto(path.join(videos, x), nombre);
+    return archivo(path.join(videos, x, nombre), c.req.header("range"), nombre.includes("-") ? "private, max-age=86400" : "private, no-cache");
   });
   app.get("/assets/:nombre{[\\w.-]+}", (c) => archivo(path.join(web, "assets", c.req.param("nombre")), undefined, "public, max-age=31536000, immutable"));
-  app.get("/:nombre{(icono\\.svg|app\\.webmanifest)}", (c) => archivo(path.join(web, c.req.param("nombre")), undefined, "no-cache"));
+  app.get("/:nombre{(icono\\.svg|icono\\.png|app\\.webmanifest)}", (c) => archivo(path.join(web, c.req.param("nombre")), undefined, "no-cache"));
   app.get("*", () => archivo(path.join(web, "index.html"), undefined, "no-cache"));
   return app;
 }

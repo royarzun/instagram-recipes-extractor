@@ -1,39 +1,50 @@
 import { useState } from "react";
+import { mitadDe, nombreFoto, portadaDe } from "../comun/foto.ts";
 import { agrupar, textoCantidad } from "../comun/porciones.ts";
-import type { Ingrediente, RecetaGuardada } from "../comun/receta.ts";
-import { api, mensajeDe, useApi } from "./api.ts";
+import type { Ingrediente, RecetaGuardada, Resumen } from "../comun/receta.ts";
+import { api, enCache, mensajeDe, useApi } from "./api.ts";
 import { Clip } from "./Clip.tsx";
 import { Cocina } from "./Cocina.tsx";
 import { Editor } from "./Editor.tsx";
+import { Foto, Icono, Play } from "./piezas.tsx";
 
-const minuto = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-export const Estimado = ({ si }: { si: boolean | 0 | null }) => (si ? <span className="marca" title="No aparece en el post: lo calculó la IA">estimado</span> : null);
-
-export function LineaIngrediente({ i, factor }: { i: Ingrediente; factor: number }) {
+/** Una fila de ingrediente: la cantidad en su columna, y "≈" si la calculó la IA. */
+export function FilaIngrediente({ i, factor }: { i: Ingrediente; factor: number }) {
   const cantidad = textoCantidad(i, factor);
-  return <>{cantidad && <b>{cantidad} </b>}{i.nombre} {i.nota && <span className="suave">({i.nota}) </span>}<Estimado si={i.estimado} /></>;
+  return (
+    <li className={cantidad ? "" : "sin-cantidad"}><b>{i.estimado && <span title="No aparece en el post: lo calculó la IA" aria-label="estimado:" role="img">≈ </span>}{cantidad}</b>
+      <span>{i.nombre}{i.nota && <small>{i.nota}</small>}</span></li>
+  );
 }
+
+const Volver = () => <a className="redondo" href="#/" aria-label="Volver a recetas"><Icono de="volver" /></a>;
 
 export function Ficha({ id }: { id: string }) {
   const { datos: r, setDatos, error, recargar } = useApi<RecetaGuardada>(`/recetas/${id}`);
   const [porciones, setPorciones] = useState<number | null>(null);
   const [paso, setPaso] = useState<number | null>(null);
+  const [completo, setCompleto] = useState<string | null>(null);
   const [modo, setModo] = useState<"ver" | "cocinar" | "editar">("ver");
   const [aviso, setAviso] = useState<string | null>(null);
-  if (error) return <p className="aviso" role="alert">{error}</p>;
-  if (!r) return <p className="suave">Cargando…</p>;
+  if (!r) {
+    // Mientras carga se muestra lo que ya se sabe desde la biblioteca, para que la foto no parpadee.
+    const previa = enCache<Resumen[]>("/recetas")?.find((x) => String(x.id) === id);
+    return <article className="ficha"><div className="presentacion"><div className="portada"><Foto src={previa?.miniatura} className="viaja" perezosa={false} /><div className="sobre"><Volver /></div></div>
+      <div className="cuerpo"><h1>{previa?.titulo}</h1>{error && <p className="aviso" role="alert">{error}</p>}</div></div></article>;
+  }
 
   const { datos: d, post } = r;
+  const archivo = (n: string) => `/archivos/${post.codigo}/${n}`;
   const base = d.porciones.valor;
   const actual = porciones ?? base;
   const factor = base && actual ? actual / base : 1;
-  const fuentes = post.videos.map((v) => `/archivos/${post.codigo}/${v}`);
-  const clip = (paso != null && d.pasos[paso]?.clip) || null;
-  const primero = d.pasos.find((p) => p.clip)?.clip?.video ?? 1;
-  const fuente = fuentes[(clip?.video ?? primero) - 1];
+  const fuentes = post.videos.map(archivo);
+  const momento = portadaDe(d);
+  const portada = momento ? archivo(nombreFoto(momento)) : post.miniatura && archivo(post.miniatura);
+  const video = fuentes[(momento?.video ?? 1) - 1];
 
-  if (modo === "cocinar") return <Cocina receta={d} factor={factor} fuentes={fuentes} salir={() => setModo("ver")} />;
-  if (modo === "editar") return <Editor receta={d} salir={() => setModo("ver")} guardar={async (n) => { setDatos(await api<RecetaGuardada>(`/recetas/${id}`, "PUT", n)); setPorciones(null); setModo("ver"); }} />;
+  if (modo === "cocinar") return <Cocina receta={d} factor={factor} archivo={archivo} fuentes={fuentes} salir={() => setModo("ver")} />;
+  if (modo === "editar") return <Editor receta={d} archivo={archivo} salir={() => setModo("ver")} guardar={async (n) => { setDatos(await api<RecetaGuardada>(`/recetas/${id}`, "PUT", n)); setPorciones(null); setPaso(null); setModo("ver"); scrollTo(0, 0); }} />;
 
   const hacer = async (pregunta: string | null, f: () => Promise<unknown>, despues?: () => void) => {
     if (pregunta && !confirm(pregunta)) return;
@@ -41,53 +52,73 @@ export function Ficha({ id }: { id: string }) {
   };
   const procesar = (conVideo: boolean) => hacer("Se volverá a generar la receta, y el resultado puede cambiar. ¿Continuar?",
     () => api(`/posts/${post.codigo}/procesar`, "POST", { conVideo }), () => { location.hash = "/agregar"; });
+  const abrir = (m: "cocinar" | "editar") => { setModo(m); scrollTo(0, 0); };
+  const estimados = d.ingredientes.some((i) => i.estimado) || (d.porciones.valor && d.porciones.estimado) || (d.minutos.valor && d.minutos.estimado);
 
   return (
-    <article>
-      <h1>{d.titulo}</h1>
-      <p className="suave">
-        {post.autor && post.url ? <a href={post.url} target="_blank" rel="noreferrer">@{post.autor}</a> : post.url && <a href={post.url} target="_blank" rel="noreferrer">Ver en Instagram</a>}
-        {post.url && " · "}{d.minutos.valor && <>{d.minutos.valor} min <Estimado si={d.minutos.estimado} /> · </>}{[d.dificultad, d.tipo_plato, ...d.dieta].join(" · ")}
-      </p>
-      {d.falta && d.clase !== "receta" && <p className="aviso"><b>Incompleta.</b> {d.falta}</p>}
-      {aviso && <p className="aviso" role="alert">{aviso}</p>}
-      <div className="acciones">
-        {!!d.pasos.length && <button className="fuerte" onClick={() => setModo("cocinar")}>Cocinar</button>}
-        <button onClick={() => setModo("editar")}>Editar</button>
+    <article className="ficha">
+      <div className="presentacion">
+      <div className="portada">
+        {completo ? <video src={completo} poster={portada || undefined} controls autoPlay playsInline /> : <Foto src={portada} className="viaja" perezosa={false} />}
+        <div className="sobre"><Volver />{video && !completo && <button className="ver-video" onClick={() => { setPaso(null); setCompleto(video); }}><Play />Ver video</button>}</div>
       </div>
-      <div className={fuente ? "ficha" : "angosto"}>
-        {fuente && <div className="visor"><Clip fuente={fuente} clip={clip} poster={post.miniatura ? `/archivos/${post.codigo}/${post.miniatura}` : undefined} controles /></div>}
-        <div>
-          <h2>Ingredientes</h2>
-          {actual && (
-            <div className="porciones"><button aria-label="Una porción menos" disabled={actual <= 1} onClick={() => setPorciones(actual - 1)}>−</button>
-              <span aria-live="polite">{actual} {actual === 1 ? "porción" : "porciones"}</span>
-              <button aria-label="Una porción más" onClick={() => setPorciones(actual + 1)}>+</button> <Estimado si={d.porciones.estimado} /></div>
-          )}
-          {agrupar(d.ingredientes).map(({ grupo, items }, n, todos) => (
-            <section key={n}>{(grupo || todos.length > 1) && <h3>{grupo ?? "Otros"}</h3>}
-              <ul className="ingredientes">{items.map((i, k) => <li key={k}><LineaIngrediente i={i} factor={factor} /></li>)}</ul></section>
-          ))}
-          <h2>Pasos</h2>
-          {!d.pasos.length && <p className="suave">El post no explica la preparación.</p>}
-          <ol className="pasos">
-            {d.pasos.map((p, i) => {
-              const contenido = <><span>{p.texto} <Estimado si={p.estimado} /></span>{p.clip && fuentes.length > 0 && <span className="suave tiempo">▶ {minuto(p.clip.inicio)}</span>}</>;
-              return <li key={i}>{p.clip && fuentes.length > 0 ? <button aria-pressed={paso === i} onClick={() => setPaso(i)}>{contenido}</button> : <div>{contenido}</div>}</li>;
-            })}
-          </ol>
-          <details><summary>Texto original</summary><p className="original">{post.texto || "El post no tiene texto."}</p>{post.transcripcion && <><h3>Audio</h3><p className="original">{post.transcripcion}</p></>}</details>
-          <details><summary>Más opciones</summary>
-            <div className="acciones">
-              {r.editada ? <button onClick={() => void hacer("¿Descartar tus cambios y volver a la versión original?", () => api(`/recetas/${id}/restaurar`, "POST"), () => void recargar())}>Restaurar versión original</button>
-                : <button onClick={() => void procesar(true)}>{d.pasos.some((p) => p.clip) ? "Volver a generar" : "Agregar clips del video"}</button>}
-              <a className="boton" href={`/api/recetas/${id}/schema.json`} download={`${d.titulo}.json`}>Exportar</a>
-              {fuentes.length > 0 && <button onClick={() => void hacer("Se borra el video de este equipo y los pasos quedan sin clip. La receta se conserva. ¿Continuar?", () => api(`/posts/${post.codigo}/videos`, "DELETE"), () => void recargar())}>Borrar video</button>}
-              <button className="peligro" onClick={() => void hacer("Se borra el post con todas sus recetas y videos. No se puede deshacer. ¿Borrar?", () => api(`/posts/${post.codigo}`, "DELETE"), () => { location.hash = "/"; })}>Borrar</button>
-            </div>
-          </details>
+      <div className="cuerpo">
+        <h1>{d.titulo}</h1>
+        {post.url && <p className="autor">Receta de <a href={post.url} target="_blank" rel="noreferrer">{post.autor ? `@${post.autor}` : "Instagram"}</a></p>}
+        <ul className="datos">
+          {d.minutos.valor && <li><b>{d.minutos.estimado && "≈ "}{d.minutos.valor}</b> minutos</li>}
+          {d.pasos.length > 0 && <li><b>{d.pasos.length}</b> {d.pasos.length === 1 ? "paso" : "pasos"}</li>}
+          <li><b>{d.dificultad.charAt(0).toUpperCase() + d.dificultad.slice(1)}</b> dificultad</li>
+        </ul>
+        {d.dieta.length > 0 && <p className="autor">{d.dieta.join(", ")}</p>}
+        {d.falta && d.clase !== "receta" && <p className="aviso"><b>Incompleta.</b> {d.falta}</p>}
+        {aviso && <p className="aviso" role="alert">{aviso}</p>}
+        <div className="cocinar-ya">
+          {d.pasos.length > 0 && <button className="fuerte ancho" onClick={() => abrir("cocinar")}>Cocinar</button>}
+          <button className={d.pasos.length ? "" : "ancho"} onClick={() => abrir("editar")}><Icono de="editar" />Editar</button>
         </div>
+        <section className="ingredientes">
+          <div className="titular"><h2>Ingredientes</h2>
+            {actual && <div className="porciones"><button aria-label="Una porción menos" disabled={actual <= 1} onClick={() => setPorciones(actual - 1)}>−</button>
+              <span aria-live="polite"><b>{actual}</b> {actual === 1 ? "porción" : "porciones"}</span>
+              <button aria-label="Una porción más" onClick={() => setPorciones(actual + 1)}>+</button></div>}</div>
+          {agrupar(d.ingredientes).map(({ grupo, items }, n, todos) => (
+            <div key={n} className="grupo">{(grupo || todos.length > 1) && <h3>{grupo ?? "Otros"}</h3>}
+              <ul className="cantidades">{items.map((i, k) => <FilaIngrediente key={k} i={i} factor={factor} />)}</ul></div>
+          ))}
+          {estimados && <p className="leyenda">≈ No aparece en el post: lo calculó la IA.{d.porciones.valor && d.porciones.estimado ? " Las porciones también." : ""}</p>}
+        </section>
       </div>
+      </div>
+      <section className="preparacion">
+        <h2>Preparación</h2>
+        {!d.pasos.length && <p className="autor">El post no explica los pasos.</p>}
+        <ol className="tira">
+          {d.pasos.map((p, i) => {
+            const fuente = p.clip && fuentes[p.clip.video - 1];
+            const foto = p.clip && archivo(nombreFoto(mitadDe(p.clip)));
+            const activo = paso === i && !!fuente;
+            const texto = <span className="texto"><b>{i + 1}</b><span>{p.texto}{p.estimado && <small>Paso agregado por la IA</small>}</span></span>;
+            return (
+              <li key={i} className={activo ? "activo" : foto ? "" : "sin-foto"}>
+                {fuente ? <button aria-expanded={activo} onClick={() => { setCompleto(null); setPaso(activo ? null : i); }}>
+                  <span className="marco">{activo ? <Clip fuente={fuente} clip={p.clip} poster={foto!} /> : <><Foto src={foto} /><Play /></>}</span>{texto}</button>
+                  : <div>{foto && <span className="marco"><Foto src={foto} /></span>}{texto}</div>}
+              </li>
+            );
+          })}
+        </ol>
+        <details><summary>Texto original del post</summary><p className="original">{post.texto || "El post no tiene texto."}</p>{post.transcripcion && <><h3>Audio</h3><p className="original">{post.transcripcion}</p></>}</details>
+        <details><summary>Más opciones</summary>
+          <div className="acciones">
+            {r.editada ? <button onClick={() => void hacer("¿Descartar tus cambios y volver a la versión original?", () => api(`/recetas/${id}/restaurar`, "POST"), () => void recargar())}>Restaurar versión original</button>
+              : <button onClick={() => void procesar(true)}>{d.pasos.some((p) => p.clip) ? "Volver a generar" : "Agregar clips del video"}</button>}
+            <a className="boton" href={`/api/recetas/${id}/schema.json`} download={`${d.titulo}.json`}>Exportar</a>
+            {fuentes.length > 0 && <button onClick={() => void hacer("Se borra el video de este equipo. La receta se conserva, con fotos en vez de clips. ¿Continuar?", () => api(`/posts/${post.codigo}/videos`, "DELETE"), () => { setPaso(null); setCompleto(null); void recargar(); })}>Borrar video</button>}
+            <button className="peligro" onClick={() => void hacer("Se borra el post con todas sus recetas y videos. No se puede deshacer. ¿Borrar?", () => api(`/posts/${post.codigo}`, "DELETE"), () => { location.hash = "/"; })}>Borrar</button>
+          </div>
+        </details>
+      </section>
     </article>
   );
 }
