@@ -242,7 +242,7 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 @media (hover: hover) {
   .mosaico a:hover .foto { filter: brightness(.88); }
   .tablero-mini:hover .tapa { filter: brightness(.9); }
-  button:hover:not(:disabled, .fuerte, .tira button, .ver-video, .cocina button), .boton:hover:not(.fuerte) { background: color-mix(in srgb, var(--gris) 80%, var(--tinta) 8%); }
+  button:hover:not(:disabled, .fuerte, .fichita[aria-pressed="true"], .tira button, .ver-video, .cocina button), .boton:hover:not(.fuerte) { background: color-mix(in srgb, var(--gris) 80%, var(--tinta) 8%); }
   .fuerte:hover { background: color-mix(in srgb, var(--accion) 85%, var(--fondo)); }
   .cocina .fuerte:hover { background: #ffd95f; }
   .tira button:hover .play { background: var(--accion); color: var(--sobre-accion); }
