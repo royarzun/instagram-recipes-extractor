@@ -6,5 +6,5 @@
     "noEmit": true, "allowImportingTsExtensions": true, "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true, "skipLibCheck": true
   },
-  "include": ["src", "pruebas", "proveedores-locales", "vite.config.ts"]
+  "include": ["src", "pruebas", "scripts", "proveedores-locales", "vite.config.ts"]
 }

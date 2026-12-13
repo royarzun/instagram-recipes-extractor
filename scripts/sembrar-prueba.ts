@@ -3,11 +3,19 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
-import { Almacen } from "../src/servidor/almacen.ts";
-import { DATOS } from "../src/servidor/config.ts";
-import { normalizar } from "../src/servidor/extraer.ts";
+import type { Receta } from "../src/comun/receta.ts";
 
-const PLATOS: [string, string, number | null, "receta" | "incompleta" | "no_receta", string][] = [
+// Nunca escribe en la carpeta real `datos/`: exige una carpeta aparte.
+if (!process.env.RECETAS_DATOS) {
+  console.error("Falta RECETAS_DATOS. Usa una carpeta vacía de prueba, por ejemplo: RECETAS_DATOS=/tmp/recetas-prueba node scripts/sembrar-prueba.ts");
+  process.exit(1);
+}
+// Se importan después de la comprobación: config.ts crea la carpeta de datos al cargarse.
+const { Almacen } = await import("../src/servidor/almacen.ts");
+const { DATOS } = await import("../src/servidor/config.ts");
+const { normalizar } = await import("../src/servidor/extraer.ts");
+
+const PLATOS: [string, Receta["tipo_plato"], number | null, "receta" | "incompleta" | "no_receta", string][] = [
   ["Pollo tikka masala", "plato principal", 25, "receta", "#c8641e"], ["Panqueques de avena", "desayuno", 15, "receta", "#e3c07a"],
   ["Pesto de albahaca", "salsa", 10, "receta", "#6f9a4c"], ["Shakshuka", "plato principal", 30, "receta", "#b8402f"],
   ["Cheesecake vasco con una costra bien tostada", "postre", 60, "receta", "#d9a066"], ["Brownies", "postre", 40, "receta", "#5a3a2a"],
