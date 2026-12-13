@@ -56,7 +56,6 @@ export function RenombrarTablero({ tablero, cerrar, listo }: { tablero: TableroP
 /** La hoja «Guardar en…»: marca y desmarca al tiro, y si el servidor falla vuelve atrás. */
 export function GuardarEn({ codigo, marcados, cambiado, cerrar }: { codigo: string; marcados: number[]; cambiado: (ids: number[]) => void; cerrar: () => void }) {
   const [propios, setPropios] = useState<TableroPropio[] | null>(() => enCache<TableroPropio[]>("/tableros"));
-  // Guardar limpia el caché de la API: las portadas se toman una sola vez al abrir.
   const [recetas] = useState(() => enCache<Resumen[]>("/recetas") ?? []);
   const [ids, setIds] = useState(marcados);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -64,11 +63,19 @@ export function GuardarEn({ codigo, marcados, cambiado, cerrar }: { codigo: stri
   useEffect(() => { api<TableroPropio[]>("/tableros").then(setPropios, (e) => setAviso(mensajeDe(e))); }, []);
   const portadas = new Map(tablerosDe(recetas, propios ?? []).map((t) => [t.clave, t.portada]));
 
-  const guardar = async (nuevos: number[]) => {
-    const antes = ids;
+  // Los guardados salen de a uno, en orden. Si uno falla, se vuelve a lo último que el servidor confirmó, salvo que ya haya otro en camino.
+  const cola = useRef<Promise<void>>(Promise.resolve());
+  const pendientes = useRef(0);
+  const confirmado = useRef(marcados);
+  const guardar = (nuevos: number[]) => {
     setIds(nuevos);
     setAviso(null);
-    try { await api(`/posts/${codigo}/tableros`, "PUT", { tableros: nuevos }); cambiado(nuevos); } catch (e) { setIds(antes); setAviso(mensajeDe(e)); }
+    pendientes.current++;
+    return cola.current = cola.current.then(async () => {
+      try { await api(`/posts/${codigo}/tableros`, "PUT", { tableros: nuevos }); confirmado.current = nuevos; cambiado(nuevos); }
+      catch (e) { if (pendientes.current === 1) setIds(confirmado.current); setAviso(mensajeDe(e)); }
+      finally { pendientes.current--; }
+    });
   };
 
   return (

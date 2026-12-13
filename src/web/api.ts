@@ -1,8 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
+import type { RecetaGuardada, Resumen } from "../comun/receta.ts";
 
 /** Lo último que respondió cada ruta, para mostrar algo al tiro mientras llega lo nuevo. */
 const cache = new Map<string, unknown>();
 export const enCache = <T,>(ruta: string) => (cache.get(ruta) as T | undefined) ?? null;
+
+/** Guardar un post en tableros o crear un tablero no cambia las recetas: se parcha el caché en vez de vaciarlo, para que Inicio no vuelva a cargar. */
+function soloTableros(ruta: string, metodo: string, cuerpo: unknown) {
+  if (metodo === "POST" && ruta === "/tableros") { cache.delete("/tableros"); return true; }
+  const codigo = metodo === "PUT" ? /^\/posts\/([^/]+)\/tableros$/.exec(ruta)?.[1] : undefined;
+  if (!codigo) return false;
+  const { tableros } = cuerpo as { tableros: number[] };
+  for (const [clave, v] of cache) {
+    if (clave === "/recetas") cache.set(clave, (v as Resumen[]).map((r) => (r.codigo === codigo ? { ...r, tableros } : r)));
+    else if (/^\/recetas\/\d+$/.test(clave) && (v as RecetaGuardada).post.codigo === codigo) cache.set(clave, { ...(v as RecetaGuardada), tableros });
+  }
+  return true;
+}
 
 export async function api<T>(ruta: string, metodo = "GET", cuerpo?: unknown): Promise<T> {
   const esForm = cuerpo instanceof FormData;
@@ -13,7 +27,7 @@ export async function api<T>(ruta: string, metodo = "GET", cuerpo?: unknown): Pr
   }).catch(() => { throw new Error("No hay conexión con el servidor. Revisa que siga encendido."); });
   const datos = await r.json().catch(() => null);
   if (!r.ok) throw new Error(datos?.error ?? `Error ${r.status}`);
-  if (metodo === "GET") cache.set(ruta, datos); else cache.clear();
+  if (metodo === "GET") cache.set(ruta, datos); else if (!soloTableros(ruta, metodo, cuerpo)) cache.clear();
   return datos as T;
 }
 
