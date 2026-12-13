@@ -280,3 +280,16 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 .calidad p { margin: 4px 0; }
 .angosto > section { margin-top: 40px; }
 .angosto > section h2 { margin-bottom: 10px; }
+
+/* Temporizadores del modo cocina */
+.relojes { display: flex; flex-wrap: wrap; gap: 8px; }
+.relojes button { min-height: 40px; padding: 4px 14px 4px 10px; gap: 6px; border: 0; background: rgb(8 19 13 / .78); color: #fff; font-weight: 600; font-size: .95rem; }
+.relojes button .icono { width: 18px; height: 18px; }
+.relojes b { font-variant-numeric: tabular-nums; font-weight: 800; }
+.relojes .listo { background: var(--aji); color: var(--sobre-aji); animation: late 1s ease-in-out infinite; }
+@keyframes late { 50% { scale: 1.06; } }
+.poner-relojes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.poner-reloj { min-height: 44px; background: transparent; color: inherit; border-color: var(--aji); }
+.poner-reloj .icono { width: 20px; height: 20px; color: var(--aji); }
+.poner-reloj:disabled { opacity: .55; }
+.cocina .escena { cursor: pointer; }

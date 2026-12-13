@@ -12,6 +12,7 @@ const TRAZOS = {
   filtros: "M4 7h16M7 12h10M10 17h4",
   subir: "M12 19V5M6 11l6-6 6 6",
   bajar: "M12 5v14M6 13l6 6 6-6",
+  reloj: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M10 2.5h4",
 } as const;
 
 export const Icono = ({ de }: { de: keyof typeof TRAZOS }) => (
