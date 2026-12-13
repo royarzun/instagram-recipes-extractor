@@ -66,6 +66,7 @@ export class Cola {
   /** Devuelve una advertencia si quedó listo, pero no como se pidió. */
   async #procesar(post: Post): Promise<string | null> {
     const { proveedor, modelo } = this.#elegido();
+    const hechaCon = `${proveedor.nombre} · ${modelo}`;
     const carpeta = path.join(this.#carpeta, post.codigo);
     await mkdir(carpeta, { recursive: true });
 
@@ -80,7 +81,7 @@ export class Cola {
     let soloTexto: Receta[] | null = null;
     if (!post.con_video && texto.trim()) {
       soloTexto = await extraerRecetas(proveedor, modelo, { texto, transcripcion: "", capturas: [] });
-      if (!necesitaVideo(soloTexto)) { this.#almacen.guardarRecetas(post.codigo, soloTexto); return null; }
+      if (!necesitaVideo(soloTexto)) { this.#almacen.guardarRecetas(post.codigo, soloTexto, hechaCon); return null; }
     }
 
     try {
@@ -99,13 +100,13 @@ export class Cola {
       if (!aviso) this.#almacen.cambiarPost(post.codigo, { transcripcion });
       const capturas: Capturas[] = [];
       for (const [i, r] of rutas.entries()) capturas.push(await this.#h.capturar(r, i + 1));
-      this.#almacen.guardarRecetas(post.codigo, await extraerRecetas(proveedor, modelo, { texto, transcripcion, capturas }));
+      this.#almacen.guardarRecetas(post.codigo, await extraerRecetas(proveedor, modelo, { texto, transcripcion, capturas }), hechaCon);
       return aviso;
     } catch (e) {
       // Sin video, igual sirve lo que diga el texto.
       if (!texto.trim()) throw e;
       soloTexto ??= await extraerRecetas(proveedor, modelo, { texto, transcripcion: "", capturas: [] });
-      this.#almacen.guardarRecetas(post.codigo, soloTexto);
+      this.#almacen.guardarRecetas(post.codigo, soloTexto, hechaCon);
       return `Se usó solo el texto, sin clips. ${mensajeDe(e)}`;
     }
   }

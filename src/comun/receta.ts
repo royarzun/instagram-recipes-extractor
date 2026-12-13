@@ -74,7 +74,21 @@ export interface Post {
   mensaje: string | null;
 }
 
-export interface RecetaGuardada { id: number; editada: boolean; datos: Receta; post: Post }
+/** Lo que el usuario dijo de una receta: si se cocina sin corregir, y qué clips muestran su paso (por número de paso, desde 0). */
+export interface Evaluacion { cocinable: boolean | null; clips: Record<number, boolean> }
+/** Un cambio parcial: null borra lo marcado. */
+export const CambioEvaluacion = z.object({
+  cocinable: z.boolean().nullable().optional(),
+  clips: z.record(z.string().regex(/^\d{1,3}$/), z.boolean().nullable()).optional(),
+});
+export type CambioEvaluacion = z.infer<typeof CambioEvaluacion>;
+
+/** Lo medido con un modelo. Las mediciones se conservan aunque se reprocese o se borre el post. */
+export interface Calidad { modelo: string | null; recetas: { evaluadas: number; buenas: number }; clips: { evaluados: number; buenos: number } }
+/** Criterio para seguir, de docs/diseno.md: 8 de 10, con una muestra mínima, en al menos dos LLM. */
+export const META = { proporcion: 0.8, minimo: 10, modelos: 2 } as const;
+
+export interface RecetaGuardada { id: number; editada: boolean; datos: Receta; post: Post; modelo: string | null; evaluacion: Evaluacion }
 
 /** Versión corta para la biblioteca. */
 export interface Resumen {

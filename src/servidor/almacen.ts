@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { nombreFoto, portadaDe } from "../comun/foto.ts";
-import { Receta, type Post, type RecetaGuardada, type Resumen } from "../comun/receta.ts";
+import { Receta, type Calidad, type CambioEvaluacion, type Evaluacion, type Post, type RecetaGuardada, type Resumen } from "../comun/receta.ts";
 
 type Fila = Record<string, any>;
 const sinTildes = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -21,7 +21,12 @@ export class Almacen {
         id INTEGER PRIMARY KEY AUTOINCREMENT, post TEXT NOT NULL REFERENCES posts(codigo) ON DELETE CASCADE,
         original TEXT NOT NULL, editada TEXT, creado TEXT NOT NULL DEFAULT (datetime('now')));
       CREATE INDEX IF NOT EXISTS recetas_post ON recetas(post);
-      CREATE TABLE IF NOT EXISTS ajustes (clave TEXT PRIMARY KEY, valor TEXT NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS ajustes (clave TEXT PRIMARY KEY, valor TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS evaluaciones (
+        receta INTEGER UNIQUE REFERENCES recetas(id) ON DELETE SET NULL, modelo TEXT, cocinable INTEGER, clips TEXT NOT NULL DEFAULT '{}',
+        actualizado TEXT NOT NULL DEFAULT (datetime('now')));`);
+    // Bibliotecas creadas antes de registrar el modelo.
+    if (!this.#db.prepare("SELECT 1 FROM pragma_table_info('recetas') WHERE name = 'modelo'").get()) this.#db.exec("ALTER TABLE recetas ADD COLUMN modelo TEXT");
     // Si el servidor se apagó a medio proceso, se retoma.
     this.#db.exec("UPDATE posts SET estado = 'pendiente' WHERE estado = 'procesando'");
   }
@@ -66,21 +71,58 @@ export class Almacen {
   }
 
   /** Reemplaza las recetas de un post. Se niega si alguna tiene cambios hechos a mano. */
-  guardarRecetas(codigo: string, recetas: Receta[]) {
+  guardarRecetas(codigo: string, recetas: Receta[], modelo: string | null = null) {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       if (this.tieneEdiciones(codigo)) throw new Error("Este post tiene recetas editadas a mano y no se reprocesa.");
       this.#db.prepare("DELETE FROM recetas WHERE post = ?").run(codigo);
-      const s = this.#db.prepare("INSERT INTO recetas (post, original) VALUES (?, ?)");
-      for (const r of recetas) s.run(codigo, JSON.stringify(r));
+      const s = this.#db.prepare("INSERT INTO recetas (post, original, modelo) VALUES (?, ?, ?)");
+      for (const r of recetas) s.run(codigo, JSON.stringify(r), modelo);
       this.#db.exec("COMMIT");
     } catch (e) { this.#db.exec("ROLLBACK"); throw e; }
   }
 
   receta(id: number): RecetaGuardada | null {
     const f = this.#db.prepare("SELECT * FROM recetas WHERE id = ?").get(id) as Fila | undefined;
-    return f ? { id: f.id, editada: f.editada != null, datos: JSON.parse(f.editada ?? f.original), post: this.post(f.post)! } : null;
+    return f ? { id: f.id, editada: f.editada != null, datos: JSON.parse(f.editada ?? f.original), post: this.post(f.post)!, modelo: f.modelo, evaluacion: this.#evaluacion(f.id) } : null;
   }
+
+  #evaluacion(id: number): Evaluacion {
+    const f = this.#db.prepare("SELECT cocinable, clips FROM evaluaciones WHERE receta = ?").get(id) as Fila | undefined;
+    return { cocinable: f?.cocinable == null ? null : !!f.cocinable, clips: f ? JSON.parse(f.clips) : {} };
+  }
+
+  /** Guarda lo que el usuario marcó. Un clip solo se puede marcar en un paso que tenga clip. */
+  evaluar(id: number, cambio: CambioEvaluacion) {
+    const r = this.receta(id);
+    if (!r) throw new Error("Esa receta no existe.");
+    const e = r.evaluacion;
+    if (cambio.cocinable !== undefined) e.cocinable = cambio.cocinable;
+    for (const [n, v] of Object.entries(cambio.clips ?? {})) {
+      const i = Number(n);
+      if (v === null) delete e.clips[i];
+      else if (r.datos.pasos[i]?.clip) e.clips[i] = v;
+      else throw new RangeError(`El paso ${i + 1} no tiene clip.`);
+    }
+    if (e.cocinable === null && !Object.keys(e.clips).length) this.#db.prepare("DELETE FROM evaluaciones WHERE receta = ?").run(id);
+    else this.#db.prepare(`INSERT INTO evaluaciones (receta, modelo, cocinable, clips) VALUES (?, ?, ?, ?) ON CONFLICT (receta) DO UPDATE
+      SET cocinable = excluded.cocinable, clips = excluded.clips, actualizado = datetime('now')`)
+      .run(id, r.modelo, e.cocinable === null ? null : Number(e.cocinable), JSON.stringify(e.clips));
+  }
+
+  /** Totales por modelo, con lo medido en recetas que ya se reprocesaron o borraron. */
+  calidad(): Calidad[] {
+    const porModelo = new Map<string | null, Calidad>();
+    for (const f of this.#db.prepare("SELECT modelo, cocinable, clips FROM evaluaciones ORDER BY rowid").all() as Fila[]) {
+      const c = porModelo.get(f.modelo) ?? { modelo: f.modelo, recetas: { evaluadas: 0, buenas: 0 }, clips: { evaluados: 0, buenos: 0 } };
+      porModelo.set(f.modelo, c);
+      if (f.cocinable != null) { c.recetas.evaluadas++; c.recetas.buenas += f.cocinable; }
+      for (const v of Object.values(JSON.parse(f.clips) as Record<string, boolean>)) { c.clips.evaluados++; c.clips.buenos += Number(v); }
+    }
+    return [...porModelo.values()];
+  }
+
+  borrarCalidad() { this.#db.exec("DELETE FROM evaluaciones"); }
 
   recetasDe(codigo: string): Receta[] {
     return (this.#db.prepare("SELECT coalesce(editada, original) datos FROM recetas WHERE post = ?").all(codigo) as Fila[]).map((f) => JSON.parse(f.datos));

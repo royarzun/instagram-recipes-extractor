@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, mensajeDe, useApi } from "./api.ts";
+import { ResumenCalidad } from "./Evaluar.tsx";
 import { Cabecera } from "./piezas.tsx";
 
 interface Datos { proveedor: string | null; modelo: string | null; proveedores: { id: string; nombre: string; modeloPorDefecto: string | null }[] }
@@ -49,6 +50,7 @@ export function Ajustes() {
         </form>
       )}
       <p role="status" className={aviso ? "aviso" : "oculto"}>{aviso}</p>
+      <ResumenCalidad />
     </div>
     </>
   );

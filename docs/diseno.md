@@ -48,6 +48,10 @@ Planificación semanal, lista de compras, despensa, TikTok, YouTube y entrar con
 - Al menos 8 de cada 10 clips muestran la acción correcta, con 1 segundo de error como máximo.
 - El método funciona con al menos dos LLM distintos.
 
+Se mide en la app: cada receta tiene "¿Salió bien?" y los resultados por modelo están en Ajustes. Cuenta desde 10 recetas y
+10 clips evaluados por modelo. Las respuestas se conservan aunque se reprocese o se borre el post, para comparar modelos con
+los mismos posts.
+
 ## Interfaz
 
 - La comida es la interfaz: fotos y clips grandes, verde profundo de fondo para que resalten y amarillo para lo que hay que

@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
-import { Receta } from "../comun/receta.ts";
+import { CambioEvaluacion, META, Receta } from "../comun/receta.ts";
 import type { Almacen } from "./almacen.ts";
 import type { Cola } from "./cola.ts";
 import { asegurarFoto, asegurarFotos } from "./fotos.ts";
@@ -89,6 +89,15 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
     almacen.restaurarReceta(id);
     return c.json(almacen.receta(id));
   });
+
+  app.put("/api/recetas/:id/evaluacion", async (c) => {
+    const { id } = receta(c);
+    const cambio = CambioEvaluacion.parse(await c.req.json());
+    try { almacen.evaluar(id, cambio); } catch (e) { if (e instanceof RangeError) throw falla(400, e.message); throw e; }
+    return c.json(almacen.receta(id));
+  });
+  app.get("/api/calidad", (c) => c.json({ meta: META, modelos: almacen.calidad() }));
+  app.delete("/api/calidad", (c) => { almacen.borrarCalidad(); return c.json({ ok: true }); });
 
   app.get("/api/posts", (c) => c.json(almacen.posts()));
   app.post("/api/posts", async (c) => {
