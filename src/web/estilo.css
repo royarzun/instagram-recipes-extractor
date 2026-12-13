@@ -250,7 +250,7 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 
 @media (min-width: 800px) {
   .app { display: flex; flex-direction: column; }
-  .pestanas { order: -1; position: sticky; top: 0; inset: auto; justify-content: flex-end; gap: 4px; border: 0; padding: 12px 24px; }
+  .pestanas { order: -1; position: sticky; inset: auto; top: 0; justify-content: flex-end; gap: 4px; border: 0; padding: 12px 24px; }
   .pestanas a { flex: none; display: flex; align-items: center; gap: 8px; font-size: .95rem; padding: 8px 16px; border-radius: 99px; }
   .pestanas .icono { width: 20px; height: 20px; }
   .pestanas a[aria-current] { background: var(--accion); color: var(--sobre-accion); }

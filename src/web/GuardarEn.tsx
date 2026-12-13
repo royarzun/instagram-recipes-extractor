@@ -8,7 +8,7 @@ import { Foto, Icono } from "./piezas.tsx";
 /** Hoja que se abre al montarse. Avisa con `cerrar` al cerrarse con Escape, tocando fuera o con `close()`. Vive en <body> para no quedar dentro de otro formulario. */
 export function Hoja({ titulo, cerrar, children }: { titulo: string; cerrar: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = ref.current!; d.showModal(); d.focus(); }, []);
+  useEffect(() => { const d = ref.current!; d.showModal(); (d.querySelector<HTMLElement>("input:not([type=checkbox]), textarea, select") ?? d).focus(); }, []);
   return createPortal(
     <dialog ref={ref} className="hoja" tabIndex={-1} aria-label={titulo} onClose={cerrar} onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
       <div className="hoja-cuerpo"><h2>{titulo}</h2>{children}</div>
