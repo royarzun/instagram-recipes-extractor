@@ -269,3 +269,14 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   *, ::view-transition-group(*) { animation: none !important; transition: none !important; }
 }
+
+/* Medir la calidad */
+.evaluar h3 { font-size: 1rem; margin: 18px 0 10px; }
+.evaluar-clips { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+.evaluar-clips li { display: grid; gap: 8px; }
+.calidad { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 14px; }
+.calidad li { background: var(--carta); border: 1.5px solid var(--linea); border-radius: 16px; padding: 14px 16px; }
+.calidad h3 { font-size: 1rem; margin: 0 0 6px; }
+.calidad p { margin: 4px 0; }
+.angosto > section { margin-top: 40px; }
+.angosto > section h2 { margin-bottom: 10px; }

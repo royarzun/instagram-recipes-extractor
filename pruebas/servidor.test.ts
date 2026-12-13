@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import { after, test } from "node:test";
 import type { RecetaGuardada } from "../src/comun/receta.ts";
@@ -166,4 +167,50 @@ test("las fotos salen del video al pedirlas, y siguen estando después de borrar
   assert.equal(existsSync(path.join(carpeta, "01.mp4")), false);
   const pasos = almacen.receta(1)!.datos.pasos;
   for (const { clip } of pasos) assert.equal((await pedir(`/archivos/${CCC}/01-${Math.round((clip!.inicio + clip!.fin) / 2 * 10)}.jpg`)).status, 200);
+});
+
+test("medir la calidad: se guarda por modelo, solo en pasos con clip, y sobrevive al reprocesar", async () => {
+  const conClip = { recetas: [recetaIA({ pasos: [paso("Batir", { video: 1, desde: 2, hasta: 4 }), paso("Servir")] })] };
+  const { almacen, cola, pedir } = montar(proveedorFalso(conClip).proveedor);
+  almacen.agregarPost({ codigo: AAA, url: null, conVideo: true });
+  await cola.avisar();
+  const evaluar = (id: number, cambio: unknown) => pedir(`/api/recetas/${id}/evaluacion`, "PUT", cambio);
+  const r = (await (await evaluar(1, { cocinable: true, clips: { 0: false } })).json()) as RecetaGuardada;
+  assert.equal(r.modelo, "Falso · m");
+  assert.deepEqual(r.evaluacion, { cocinable: true, clips: { 0: false } });
+  assert.equal((await evaluar(1, { clips: { 1: true } })).status, 400, "el paso 2 no tiene clip");
+  assert.equal((await evaluar(1, { cocinable: "sí" })).status, 400);
+  const calidad = async () => (await (await pedir("/api/calidad")).json()) as { modelos: unknown[] };
+  assert.deepEqual((await calidad()).modelos, [{ modelo: "Falso · m", recetas: { evaluadas: 1, buenas: 1 }, clips: { evaluados: 1, buenos: 0 } }]);
+
+  // Desmarcar todo la saca de la cuenta.
+  await evaluar(1, { cocinable: null, clips: { 0: null } });
+  assert.deepEqual((await calidad()).modelos, []);
+
+  // Reprocesar crea recetas nuevas sin respuestas, pero lo medido antes se conserva.
+  await evaluar(1, { cocinable: false });
+  await pedir(`/api/posts/${AAA}/procesar`, "POST", { conVideo: true });
+  await cola.avisar();
+  assert.equal(almacen.receta(1), null);
+  assert.deepEqual(almacen.receta(2)!.evaluacion, { cocinable: null, clips: {} });
+  assert.equal((await calidad()).modelos.length, 1);
+  assert.equal((await pedir("/api/calidad", "DELETE")).status, 200);
+  assert.deepEqual((await calidad()).modelos, []);
+});
+
+test("una biblioteca anterior gana la columna del modelo sin perder recetas", () => {
+  const archivo = path.join(tmp, "vieja.db");
+  const vieja = new DatabaseSync(archivo);
+  vieja.exec(`CREATE TABLE posts (codigo TEXT PRIMARY KEY, url TEXT, autor TEXT, texto TEXT, transcripcion TEXT, videos TEXT NOT NULL DEFAULT '[]',
+    miniatura TEXT, con_video INTEGER NOT NULL, estado TEXT NOT NULL DEFAULT 'pendiente', mensaje TEXT, orden INTEGER NOT NULL, creado TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE TABLE recetas (id INTEGER PRIMARY KEY AUTOINCREMENT, post TEXT NOT NULL REFERENCES posts(codigo) ON DELETE CASCADE, original TEXT NOT NULL,
+    editada TEXT, creado TEXT NOT NULL DEFAULT (datetime('now')));
+    INSERT INTO posts (codigo, con_video, estado, orden) VALUES ('${AAA}', 0, 'listo', 1);`);
+  vieja.prepare("INSERT INTO recetas (post, original) VALUES (?, ?)").run(AAA, JSON.stringify(normalizar(recetaIA(), [])));
+  vieja.close();
+  const a = new Almacen(archivo);
+  assert.equal(a.receta(1)!.modelo, null);
+  a.evaluar(1, { cocinable: true });
+  assert.deepEqual(a.calidad(), [{ modelo: null, recetas: { evaluadas: 1, buenas: 1 }, clips: { evaluados: 0, buenos: 0 } }]);
+  a.cerrar();
 });

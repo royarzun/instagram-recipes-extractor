@@ -6,6 +6,7 @@ import { api, enCache, mensajeDe, useApi } from "./api.ts";
 import { Clip } from "./Clip.tsx";
 import { Cocina } from "./Cocina.tsx";
 import { Editor } from "./Editor.tsx";
+import { Evaluar } from "./Evaluar.tsx";
 import { Foto, Icono, Play } from "./piezas.tsx";
 
 /** Una fila de ingrediente: la cantidad en su columna, y "≈" si la calculó la IA. */
@@ -109,6 +110,7 @@ export function Ficha({ id }: { id: string }) {
           })}
         </ol>
         <details><summary>Texto original del post</summary><p className="original">{post.texto || "El post no tiene texto."}</p>{post.transcripcion && <><h3>Audio</h3><p className="original">{post.transcripcion}</p></>}</details>
+        <Evaluar receta={r} cambiada={setDatos} />
         <details><summary>Más opciones</summary>
           <div className="acciones">
             {r.editada ? <button onClick={() => void hacer("¿Descartar tus cambios y volver a la versión original?", () => api(`/recetas/${id}/restaurar`, "POST"), () => void recargar())}>Restaurar versión original</button>
