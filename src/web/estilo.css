@@ -171,7 +171,7 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 .tira .activo .texto { font-size: 1.1rem; padding-bottom: 12px; }
 
 /* Cocinar: conserva su letra y sus colores */
-.cocina { position: fixed; inset: 0; z-index: 10; background: #08130d; color: #eef6ea; display: grid; grid-template: minmax(0, 1fr) auto auto / 100%; --suave: #a9bdb0; --linea: #26392e; overscroll-behavior: none; touch-action: pan-y; font-family: "Bricolage Grotesque Variable", system-ui, sans-serif; font-size: 1.0625rem; }
+.cocina { position: fixed; inset: 0; z-index: 10; background: #08130d; color: #eef6ea; display: grid; grid-template: minmax(0, 1fr) auto auto / 100%; --suave: #a9bdb0; --linea: #26392e; overscroll-behavior: none; touch-action: pan-y; font-family: "Bricolage Grotesque Variable", system-ui, sans-serif; font-size: 1.0625rem; line-height: 1.5; }
 .cocina .fuerte { background: var(--aji); color: var(--sobre-aji); font-weight: 700; font-size: 1.125rem; }
 .cocina .escena { min-height: 0; position: relative; cursor: pointer; }
 .cocina .escena > * { width: 100%; height: 100%; object-fit: cover; display: block; background: #08130d; }
@@ -189,6 +189,8 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 .instruccion .cantidades { margin-top: 12px; font-size: 1.125rem; }
 .instruccion .cantidades b { color: var(--aji); font-weight: 750; font-stretch: 90%; }
 .instruccion .cantidades li { padding: 8px 0; border-bottom: 1.5px solid var(--linea); }
+.instruccion .cantidades li:last-child { border: 0; }
+.cocina .cantidades small { font-size: .9rem; }
 .nota { color: var(--suave); font-size: .95rem; }
 .cocina .abajo { display: flex; gap: 12px; padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); }
 .cocina .abajo > * { min-height: 64px; }
