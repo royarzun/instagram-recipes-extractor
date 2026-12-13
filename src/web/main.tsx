@@ -11,6 +11,8 @@ import { Icono } from "./piezas.tsx";
 import "./estilo.css";
 
 const rutaActual = () => location.hash.slice(1) || "/";
+/** Un enlace mal codificado (p. ej. %E0%A4%A) no debe tumbar la app: se usa tal cual. */
+const decodificar = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 const PESTANAS = [["/", "Inicio", "recetas"], ["/agregar", "Agregar", "agregar"], ["/ajustes", "Ajustes", "ajustes"]] as const;
 
 function App() {
@@ -42,7 +44,7 @@ function App() {
   const actual = (a: string) => ruta === a || (a === "/" && ruta.startsWith("/tablero/"));
   return (
     <div className="app">
-      <main className="con-pestanas">{tablero ? <Tablero key={tablero} clave={decodeURIComponent(tablero)} />
+      <main className="con-pestanas">{tablero ? <Tablero key={tablero} clave={decodificar(tablero)} />
         : ruta === "/agregar" ? <Agregar /> : ruta === "/ajustes" ? <Ajustes /> : <Inicio />}</main>
       <nav className="pestanas">
         {PESTANAS.map(([a, texto, icono]) => <a key={a} href={"#" + a} aria-current={actual(a) ? "page" : undefined}><Icono de={icono} />{texto}</a>)}

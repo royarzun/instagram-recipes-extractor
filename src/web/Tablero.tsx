@@ -8,13 +8,14 @@ import { Icono } from "./piezas.tsx";
 
 export function Tablero({ clave }: { clave: string }) {
   const { datos, error } = useApi<Resumen[]>("/recetas");
-  const { datos: propios, recargar } = useApi<TableroPropio[]>("/tableros");
+  const { datos: propios, error: errorPropios, recargar } = useApi<TableroPropio[]>("/tableros");
   const [renombrando, setRenombrando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const menu = useRef<HTMLDetailsElement>(null);
   const volver = <a className="redondo plano" href="#/" aria-label="Volver al inicio"><Icono de="volver" /></a>;
 
-  if (error && !datos) return <div className="pagina"><p className="aviso" role="alert">{error}</p></div>;
+  const fallo = error ?? errorPropios;
+  if (fallo && (!datos || !propios)) return <div className="pagina"><div className="barra-tablero">{volver}</div><p className="aviso" role="alert">No pudimos cargar el tablero. {fallo}</p></div>;
   if (!datos || !propios) return <div className="pagina"><div className="barra-tablero">{volver}</div><Mosaico recetas={null} /></div>;
   const t = tablerosDe(datos, propios).find((x) => x.clave === clave);
   if (!t) return <div className="pagina vacio"><p>Este tablero ya no existe.</p><a className="boton" href="#/">Volver al inicio</a></div>;
@@ -23,7 +24,7 @@ export function Tablero({ clave }: { clave: string }) {
   const eliminar = async () => {
     if (menu.current) menu.current.open = false;
     if (!propio || !confirm(`¿Eliminar el tablero «${propio.nombre}»? Las recetas no se borran.`)) return;
-    try { await api(`/tableros/${propio.id}`, "DELETE"); location.hash = "/"; } catch (e) { setAviso(mensajeDe(e)); }
+    try { setAviso(null); await api(`/tableros/${propio.id}`, "DELETE"); location.hash = "/"; } catch (e) { setAviso(mensajeDe(e)); }
   };
 
   return (
