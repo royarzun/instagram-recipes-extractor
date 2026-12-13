@@ -1,0 +1,98 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import type { Resumen } from "../comun/receta.ts";
+import { tablerosDe, type TableroPropio } from "../comun/tableros.ts";
+import { api, enCache, mensajeDe } from "./api.ts";
+import { Foto, Icono } from "./piezas.tsx";
+
+/** Hoja que se abre al montarse. Avisa con `cerrar` al cerrarse con Escape, tocando fuera o con `close()`. Vive en <body> para no quedar dentro de otro formulario. */
+export function Hoja({ titulo, cerrar, children }: { titulo: string; cerrar: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = ref.current!; d.showModal(); d.focus(); }, []);
+  return createPortal(
+    <dialog ref={ref} className="hoja" tabIndex={-1} aria-label={titulo} onClose={cerrar} onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
+      <div className="hoja-cuerpo"><h2>{titulo}</h2>{children}</div>
+    </dialog>, document.body);
+}
+
+function FormNombre({ inicial = "", boton, enviar }: { inicial?: string; boton: string; enviar: (nombre: string) => Promise<void> }) {
+  const [nombre, setNombre] = useState(inicial);
+  const [error, setError] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const alEnviar = async (e: FormEvent) => {
+    e.preventDefault();
+    // La hoja vive en un portal, pero React igual pasa el evento a los formularios de más arriba.
+    e.stopPropagation();
+    setOcupado(true);
+    try { await enviar(nombre); } catch (err) { setError(mensajeDe(err)); setOcupado(false); }
+  };
+  return (
+    <form className="form-nombre" onSubmit={(e) => void alEnviar(e)}>
+      <label htmlFor="nombre-tablero">Nombre</label>
+      <input id="nombre-tablero" value={nombre} onChange={(e) => { setNombre(e.target.value); setError(null); }} maxLength={40} required autoFocus
+        placeholder="Cenas rápidas" aria-invalid={!!error} aria-describedby="error-tablero" />
+      <p id="error-tablero" className="error-campo" role="alert">{error}</p>
+      <button className="fuerte ancho" disabled={ocupado}>{boton}</button>
+    </form>
+  );
+}
+
+export function CrearTablero({ cerrar, creado }: { cerrar: () => void; creado: (t: TableroPropio) => void }) {
+  return (
+    <Hoja titulo="Nuevo tablero" cerrar={cerrar}>
+      <FormNombre boton="Crear" enviar={async (nombre) => creado(await api<TableroPropio>("/tableros", "POST", { nombre }))} />
+    </Hoja>
+  );
+}
+
+export function RenombrarTablero({ tablero, cerrar, listo }: { tablero: TableroPropio; cerrar: () => void; listo: () => void }) {
+  return (
+    <Hoja titulo="Renombrar tablero" cerrar={cerrar}>
+      <FormNombre inicial={tablero.nombre} boton="Guardar" enviar={async (nombre) => { await api(`/tableros/${tablero.id}`, "PUT", { nombre }); listo(); }} />
+    </Hoja>
+  );
+}
+
+/** La hoja «Guardar en…»: marca y desmarca al tiro, y si el servidor falla vuelve atrás. */
+export function GuardarEn({ codigo, marcados, cambiado, cerrar }: { codigo: string; marcados: number[]; cambiado: (ids: number[]) => void; cerrar: () => void }) {
+  const [propios, setPropios] = useState<TableroPropio[] | null>(() => enCache<TableroPropio[]>("/tableros"));
+  // Guardar limpia el caché de la API: las portadas se toman una sola vez al abrir.
+  const [recetas] = useState(() => enCache<Resumen[]>("/recetas") ?? []);
+  const [ids, setIds] = useState(marcados);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [creando, setCreando] = useState(false);
+  useEffect(() => { api<TableroPropio[]>("/tableros").then(setPropios, (e) => setAviso(mensajeDe(e))); }, []);
+  const portadas = new Map(tablerosDe(recetas, propios ?? []).map((t) => [t.clave, t.portada]));
+
+  const guardar = async (nuevos: number[]) => {
+    const antes = ids;
+    setIds(nuevos);
+    setAviso(null);
+    try { await api(`/posts/${codigo}/tableros`, "PUT", { tableros: nuevos }); cambiado(nuevos); } catch (e) { setIds(antes); setAviso(mensajeDe(e)); }
+  };
+
+  return (
+    <Hoja titulo="Guardar en…" cerrar={cerrar}>
+      {!propios && !aviso && <p className="suave centrado">Cargando…</p>}
+      <ul className="lista-tableros">
+        {propios?.map((t) => {
+          const marcado = ids.includes(t.id);
+          return (
+            <li key={t.id}><button aria-pressed={marcado} onClick={() => void guardar(marcado ? ids.filter((x) => x !== t.id) : [...ids, t.id])}>
+              <span className="tapa"><Foto src={portadas.get(String(t.id))} /></span>{t.nombre}<span className="marca" aria-hidden="true">{marcado ? "✓" : ""}</span>
+            </button></li>
+          );
+        })}
+      </ul>
+      {creando
+        ? <FormNombre boton="Crear y guardar" enviar={async (nombre) => {
+            const t = await api<TableroPropio>("/tableros", "POST", { nombre });
+            setPropios((p) => [t, ...(p ?? [])]);
+            setCreando(false);
+            await guardar([...ids, t.id]);
+          }} />
+        : <button className="plano ancho crear" onClick={() => setCreando(true)}><Icono de="agregar" />Crear tablero</button>}
+      <p role="status" className={aviso ? "aviso" : "oculto"}>{aviso}</p>
+    </Hoja>
+  );
+}
