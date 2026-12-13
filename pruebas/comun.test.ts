@@ -4,6 +4,7 @@ import { agrupar, formatoCantidad, textoCantidad } from "../src/comun/porciones.
 import { nombreFoto, portadaDe } from "../src/comun/foto.ts";
 import type { Resumen } from "../src/comun/receta.ts";
 import { enInicio, tablerosDe } from "../src/comun/tableros.ts";
+import { acomodar, columnasPara, formatoDe, FORMATOS } from "../src/comun/mosaico.ts";
 import { codigosEn } from "../src/servidor/instagram.ts";
 import { ingrediente } from "./ayuda.ts";
 
@@ -82,4 +83,28 @@ test("tableros propios: van primero, aunque estén vacíos, y activan «Sin tabl
 
 test("el inicio deja fuera lo que no es receta", () => {
   assert.deepEqual(enInicio([resumen(1), resumen(2, { clase: "no_receta" }), resumen(3, { clase: "incompleta" })]).map((r) => r.id), [1, 3]);
+});
+
+test("cada post tiene siempre el mismo formato, y aparecen todos", () => {
+  assert.equal(formatoDe("CpFrFVuJ2K2"), formatoDe("CpFrFVuJ2K2"));
+  const vistos = new Set(Array.from({ length: 200 }, (_, i) => formatoDe(`post${i}`)));
+  assert.deepEqual([...vistos].sort(), [...FORMATOS].sort());
+});
+
+test("las columnas dependen del ancho, con un mínimo de dos", () => {
+  assert.deepEqual([150, 390, 599, 600, 1000, 1280].map(columnasPara), [2, 2, 2, 3, 5, 6]);
+});
+
+test("el mosaico pone cada tarjeta en la columna más corta, con empate a la izquierda", () => {
+  // 412 px y 12 de espacio: dos columnas de 200. Cuadrada: (200 + 44 + 12) / 8 = 32 filas. 2/3: (300 + 56) / 8 = 44,5 → 45.
+  const { columnas, ubicaciones } = acomodar([2 / 3, 1, 1, 1], 412);
+  assert.equal(columnas, 2);
+  assert.deepEqual(ubicaciones, [
+    { columna: 1, fila: 1, filas: 45 },
+    { columna: 2, fila: 1, filas: 32 },
+    { columna: 2, fila: 33, filas: 32 },
+    { columna: 1, fila: 46, filas: 32 },
+  ]);
+  assert.deepEqual(acomodar([1, 1], 412).ubicaciones.map((u) => u.columna), [1, 2]);
+  assert.equal(acomodar([1], 412, { titulo: 64 }).ubicaciones[0]!.filas, 35, "un título más alto pide más filas");
 });
