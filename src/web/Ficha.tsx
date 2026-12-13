@@ -31,7 +31,7 @@ export function Ficha({ id }: { id: string }) {
   const [modo, setModo] = useState<"ver" | "cocinar" | "editar">("ver");
   const [aviso, setAviso] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
-  const { datos: propios } = useApi<TableroPropio[]>("/tableros");
+  const { datos: propios, error: errorTableros, recargar: recargarTableros } = useApi<TableroPropio[]>("/tableros");
   if (!r) {
     // Mientras carga se muestra lo que ya se sabe desde la biblioteca, para que la foto no parpadee.
     const previa = enCache<Resumen[]>("/recetas")?.find((x) => String(x.id) === id);
@@ -81,7 +81,8 @@ export function Ficha({ id }: { id: string }) {
         </div>
         <h1>{d.titulo}</h1>
         {post.url && <p className="autor">Receta de <a href={post.url} target="_blank" rel="noreferrer">{post.autor ? `@${post.autor}` : "Instagram"}</a></p>}
-        {enTableros.length > 0 && <p className="autor en-tableros">En {enTableros.map((t, i) => <span key={t.id}>{i > 0 && ", "}<a href={enlaceTablero(String(t.id))}>{t.nombre}</a></span>)}</p>}
+        {errorTableros ? <p className="aviso" role="alert">No pudimos cargar tus tableros. {errorTableros}</p>
+          : enTableros.length > 0 && <p className="autor en-tableros">En {enTableros.map((t, i) => <span key={t.id}>{i > 0 && ", "}<a href={enlaceTablero(String(t.id))}>{t.nombre}</a></span>)}</p>}
         <ul className="datos">
           {d.minutos.valor && <li><b>{d.minutos.estimado && "≈ "}{d.minutos.valor}</b> minutos</li>}
           {d.pasos.length > 0 && <li><b>{d.pasos.length}</b> {d.pasos.length === 1 ? "paso" : "pasos"}</li>}
@@ -135,7 +136,7 @@ export function Ficha({ id }: { id: string }) {
         </details>
       </section>
       {guardando && <GuardarEn codigo={post.codigo} marcados={r.tableros} cerrar={() => setGuardando(false)}
-        cambiado={(tableros) => setDatos({ ...r, tableros })} />}
+        cambiado={(tableros) => { setDatos((d) => d && { ...d, tableros }); void recargarTableros(); }} />}
     </article>
   );
 }
