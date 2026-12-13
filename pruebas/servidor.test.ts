@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
+import type { RecetaGuardada } from "../src/comun/receta.ts";
+import { Almacen } from "../src/servidor/almacen.ts";
+import { Cola, type Herramientas } from "../src/servidor/cola.ts";
+import { extraerRecetas, normalizar } from "../src/servidor/extraer.ts";
+import type { Proveedor } from "../src/servidor/llm/proveedor.ts";
+import { crearRutas } from "../src/servidor/rutas.ts";
+import { ingrediente, paso, proveedorFalso, recetaIA } from "./ayuda.ts";
+
+const tmp = mkdtempSync(path.join(os.tmpdir(), "prueba-"));
+after(() => rmSync(tmp, { recursive: true, force: true }));
+
+function montar(proveedor: Proveedor, h: Partial<Herramientas> = {}, contrasena = "") {
+  const almacen = new Almacen(":memory:");
+  const cola = new Cola(almacen, tmp, () => ({ proveedor, modelo: "m" }), {
+    pausaMs: 0,
+    leerPost: async () => ({ autor: "cocina", texto: "Tortilla: 2 huevos", tieneVideo: true }),
+    descargarVideos: async () => ["01.mp4"],
+    crearMiniatura: async () => {},
+    transcribir: async () => "[0.0s] hola",
+    capturar: async () => ({ fps: 2, total: 20, hojas: [Buffer.from("jpg")] }),
+    ...h,
+  });
+  const app = crearRutas({ almacen, cola, proveedores: [proveedor], videos: tmp, web: tmp, contrasena });
+  const pedir = (ruta: string, method = "GET", cuerpo?: unknown, headers: Record<string, string> = {}) =>
+    app.request("http://localhost" + ruta, { method, headers: { host: "localhost", "content-type": "application/json", ...headers }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+  return { almacen, cola, app, pedir };
+}
+const AAA = "AAAAA", BBB = "BBBBB";
+
+test("una receta con casi todo inventado queda incompleta, y se descartan referencias que no existen", () => {
+  const r = normalizar(recetaIA({ ingredientes: [ingrediente("a", { estimado: true }), ingrediente("b", { estimado: true }), ingrediente("c")], pasos: [paso("x", { ingredientes: [0, 0, 7, -1, 1.5] })] }), []);
+  assert.equal(r.clase, "incompleta");
+  assert.match(r.falta!, /2 de 3/);
+  assert.deepEqual(r.pasos[0]!.ingredientes, [0]);
+});
+
+test("si el LLM no respeta el formato se reintenta una vez", async () => {
+  const bien = proveedorFalso({ recetas: [{ titulo: "a medias" }] }, { recetas: [recetaIA()] });
+  assert.equal((await extraerRecetas(bien.proveedor, "m", { texto: "x", transcripcion: "", capturas: [] }))[0]!.titulo, "Tortilla");
+  const mal = proveedorFalso({ otra: 1 });
+  await assert.rejects(extraerRecetas(mal.proveedor, "m", { texto: "x", transcripcion: "", capturas: [] }), /formato de receta/);
+  assert.equal(mal.preguntas.length, 2);
+});
+
+test("con video: un post puede dar varias recetas, con sus clips", async () => {
+  const { proveedor, preguntas } = proveedorFalso({ recetas: [recetaIA({ pasos: [paso("Batir", { video: 1, desde: 2, hasta: 4 })] }), recetaIA({ titulo: "Sopa" })] });
+  const { almacen, cola } = montar(proveedor);
+  almacen.agregarPost({ codigo: AAA, url: null, conVideo: true });
+  await cola.avisar();
+  assert.equal(almacen.post(AAA)!.estado, "listo");
+  assert.deepEqual(almacen.resumenes().map((r) => r.titulo), ["Tortilla", "Sopa"]);
+  assert.equal(almacen.receta(1)!.datos.pasos[0]!.clip!.video, 1);
+  assert.equal(preguntas[0]!.imagenes.length, 1);
+  assert.match(preguntas[0]!.texto, /\[0\.0s\] hola/);
+});
+
+test("sin pedir video: no se descarga si el texto alcanza, y se usa si faltan los pasos", async () => {
+  let descargas = 0;
+  const descargarVideos = async () => { descargas++; return ["01.mp4"]; };
+  const completa = montar(proveedorFalso({ recetas: [recetaIA()] }).proveedor, { descargarVideos });
+  completa.almacen.agregarPost({ codigo: AAA, url: null, conVideo: false });
+  await completa.cola.avisar();
+  assert.equal(descargas, 0);
+
+  const { proveedor, preguntas } = proveedorFalso({ recetas: [recetaIA({ clase: "incompleta", falta: "pasos", pasos: [] })] }, { recetas: [recetaIA()] });
+  const sinPasos = montar(proveedor, { descargarVideos });
+  sinPasos.almacen.agregarPost({ codigo: AAA, url: null, conVideo: false });
+  await sinPasos.cola.avisar();
+  assert.equal(descargas, 1);
+  assert.deepEqual(preguntas.map((p) => p.imagenes.length), [0, 1]);
+  assert.equal(sinPasos.almacen.resumenes()[0]!.clase, "receta");
+});
+
+test("si el video falla, la receta se arma igual con el texto y queda avisado", async () => {
+  const { almacen, cola } = montar(proveedorFalso({ recetas: [recetaIA()] }).proveedor, { descargarVideos: async () => { throw new Error("bloqueado"); } });
+  almacen.agregarPost({ codigo: AAA, url: null, conVideo: true });
+  await cola.avisar();
+  assert.equal(almacen.post(AAA)!.estado, "listo");
+  assert.match(almacen.post(AAA)!.mensaje!, /solo el texto.*bloqueado/);
+  assert.equal(almacen.resumenes().length, 1);
+});
+
+test("un post con error no detiene a los demás", async () => {
+  const { almacen, cola } = montar(proveedorFalso({ recetas: [recetaIA()] }).proveedor, { leerPost: async (c) => { if (c === AAA) throw new Error("privado"); return { autor: null, texto: "t", tieneVideo: true }; } });
+  almacen.agregarPost({ codigo: AAA, url: null, conVideo: true });
+  almacen.agregarPost({ codigo: BBB, url: null, conVideo: true });
+  await cola.avisar();
+  assert.deepEqual(almacen.posts().map((p) => [p.codigo, p.estado, p.mensaje]), [[BBB, "listo", null], [AAA, "error", "privado"]]);
+});
+
+test("lo editado a mano no se pisa al reprocesar, y se puede restaurar", async () => {
+  const { almacen, cola, pedir } = montar(proveedorFalso({ recetas: [recetaIA()] }).proveedor);
+  almacen.agregarPost({ codigo: AAA, url: null, conVideo: true });
+  await cola.avisar();
+  const r = (await (await pedir("/api/recetas/1")).json()) as RecetaGuardada;
+  assert.equal((await pedir("/api/recetas/1", "PUT", { ...r.datos, titulo: "La mía" })).status, 200);
+  assert.equal((await pedir("/api/recetas/1", "PUT", { titulo: "rota" })).status, 400);
+  assert.equal((await pedir(`/api/posts/${AAA}/procesar`, "POST", { conVideo: true })).status, 409);
+  assert.throws(() => almacen.guardarRecetas(AAA, []), /editadas a mano/);
+  assert.equal(almacen.receta(1)!.datos.titulo, "La mía");
+  await pedir("/api/recetas/1/restaurar", "POST");
+  assert.equal(almacen.receta(1)!.datos.titulo, "Tortilla");
+});
+
+test("agregar enlaces: cuenta nuevos y repetidos, y rechaza lo que no es de Instagram", async () => {
+  const { cola, pedir } = montar(proveedorFalso({ recetas: [recetaIA()] }).proveedor);
+  const enlaces = `https://www.instagram.com/p/${AAA}/ https://www.instagram.com/reel/${BBB}/`;
+  assert.deepEqual(await (await pedir("/api/posts", "POST", { enlaces, conVideo: true })).json(), { nuevos: 2, repetidos: 0 });
+  assert.deepEqual(await (await pedir("/api/posts", "POST", { enlaces, conVideo: true })).json(), { nuevos: 0, repetidos: 2 });
+  assert.equal((await pedir("/api/posts", "POST", { enlaces: "https://ejemplo.com", conVideo: true })).status, 400);
+  await cola.avisar();
+});
+
+test("los videos se sirven por rangos y no se puede salir de la carpeta", async () => {
+  mkdirSync(path.join(tmp, AAA), { recursive: true });
+  writeFileSync(path.join(tmp, AAA, "01.mp4"), "0123456789");
+  const { pedir } = montar(proveedorFalso({}).proveedor);
+  const r = await pedir(`/archivos/${AAA}/01.mp4`, "GET", undefined, { range: "bytes=2-4" });
+  assert.deepEqual([r.status, r.headers.get("content-range"), await r.text()], [206, "bytes 2-4/10", "234"]);
+  assert.equal(await (await pedir(`/archivos/${AAA}/01.mp4`, "GET", undefined, { range: "bytes=-3" })).text(), "789");
+  assert.equal((await pedir(`/archivos/${AAA}/01.mp4`, "GET", undefined, { range: "bytes=50-" })).status, 416);
+  for (const x of [`/archivos/${AAA}/..%2F..%2Fsecreto`, "/archivos/..%2Fx/01.mp4", `/archivos/${AAA}/post.json`]) assert.equal((await pedir(x)).status, 404, x);
+});
+
+test("la contraseña protege todo, y otra página no puede escribir", async () => {
+  const { pedir } = montar(proveedorFalso({}).proveedor, {}, "clave ñ");
+  const con = (c: string) => ({ authorization: "Basic " + Buffer.from(`yo:${c}`).toString("base64") });
+  assert.equal((await pedir("/api/recetas")).status, 401);
+  assert.equal((await pedir(`/archivos/${AAA}/01.mp4`, "GET", undefined, con("otra"))).status, 401);
+  assert.equal((await pedir("/api/recetas", "GET", undefined, con("clave ñ"))).status, 200);
+  assert.equal((await pedir("/api/posts", "POST", { enlaces: "x", conVideo: true }, { ...con("clave ñ"), origin: "https://malo.example" })).status, 403);
+});
+
+test("lo que quedó a medias al apagar se retoma", () => {
+  const archivo = path.join(tmp, "r.db");
+  const a = new Almacen(archivo);
+  a.agregarPost({ codigo: AAA, url: null, conVideo: true });
+  a.cambiarPost(AAA, { estado: "procesando" });
+  a.cerrar();
+  const b = new Almacen(archivo);
+  assert.equal(b.siguientePendiente()?.codigo, AAA);
+  b.cerrar();
+});

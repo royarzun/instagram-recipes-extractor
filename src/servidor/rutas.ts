@@ -1,0 +1,179 @@
+import { createReadStream } from "node:fs";
+import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import { Receta } from "../comun/receta.ts";
+import type { Almacen } from "./almacen.ts";
+import type { Cola } from "./cola.ts";
+import { codigosEn, esCodigo, urlDe } from "./instagram.ts";
+import type { Proveedor } from "./llm/proveedor.ts";
+import { aSchemaOrg } from "./schemaorg.ts";
+import { duracion } from "./video.ts";
+
+interface Partes { almacen: Almacen; cola: Cola; proveedores: Proveedor[]; videos: string; web: string; contrasena: string }
+
+const TIPOS: Record<string, string> = { ".mp4": "video/mp4", ".jpg": "image/jpeg", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".png": "image/png" };
+
+const falla = (status: 400 | 401 | 403 | 404 | 409, message: string) => new HTTPException(status, { message });
+const iguales = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
+
+/** Sirve un archivo con rangos: Safari no reproduce ni salta en un video sin ellos. */
+async function archivo(ruta: string, rango: string | undefined, cache: string): Promise<Response> {
+  const info = await stat(ruta).catch(() => null);
+  if (!info?.isFile()) throw falla(404, "No existe.");
+  const headers: Record<string, string> = { "content-type": TIPOS[path.extname(ruta)] ?? "application/octet-stream", "accept-ranges": "bytes", "cache-control": cache };
+  const m = rango && /^bytes=(\d*)-(\d*)$/.exec(rango);
+  let inicio = 0, fin = info.size - 1, status = 200;
+  if (m && (m[1] || m[2])) {
+    if (m[1]) { inicio = Number(m[1]); if (m[2]) fin = Math.min(fin, Number(m[2])); } else inicio = Math.max(0, info.size - Number(m[2]));
+    if (inicio > fin) return new Response(null, { status: 416, headers: { "content-range": `bytes */${info.size}` } });
+    status = 206;
+    headers["content-range"] = `bytes ${inicio}-${fin}/${info.size}`;
+  }
+  headers["content-length"] = String(info.size ? fin - inicio + 1 : 0);
+  return new Response(info.size ? (Readable.toWeb(createReadStream(ruta, { start: inicio, end: fin })) as ReadableStream) : null, { status, headers });
+}
+
+export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena }: Partes) {
+  const app = new Hono();
+
+  app.onError((e, c) => {
+    if (e instanceof HTTPException) return e.res ?? c.json({ error: e.message }, e.status);
+    if (e instanceof z.ZodError) return c.json({ error: "Datos no válidos: " + z.prettifyError(e) }, 400);
+    console.error(e);
+    return c.json({ error: "Error interno. Revisa la terminal del servidor." }, 500);
+  });
+
+  app.use(async (c, next) => {
+    if (contrasena) {
+      const dada = Buffer.from((c.req.header("authorization") ?? "").replace(/^Basic /i, ""), "base64").toString().replace(/^[^:]*:/, "");
+      if (!iguales(dada, contrasena)) return c.text("Contraseña requerida", 401, { "www-authenticate": 'Basic realm="Recetas", charset="UTF-8"' });
+    }
+    // Otra página abierta en el navegador no debe poder escribir aquí.
+    const origen = c.req.header("origin");
+    if (c.req.method !== "GET" && c.req.method !== "HEAD" && origen && URL.parse(origen)?.host !== c.req.header("host")) throw falla(403, "Origen no permitido.");
+    await next();
+    c.header("x-content-type-options", "nosniff");
+    c.header("referrer-policy", "no-referrer");
+    c.header("content-security-policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'");
+  });
+
+  const codigo = (c: { req: { param(n: "codigo"): string } }) => {
+    const v = c.req.param("codigo");
+    if (!esCodigo(v) || !almacen.post(v)) throw falla(404, "Ese post no está en la biblioteca.");
+    return v;
+  };
+  const receta = (c: { req: { param(n: "id"): string } }) => {
+    const r = almacen.receta(Number(c.req.param("id")));
+    if (!r) throw falla(404, "Esa receta no existe.");
+    return r;
+  };
+
+  app.get("/api/recetas", (c) => c.json(almacen.resumenes()));
+  app.get("/api/recetas/:id", (c) => c.json(receta(c)));
+  app.get("/api/recetas/:id/schema.json", (c) => c.json(aSchemaOrg(receta(c))));
+  app.put("/api/recetas/:id", async (c) => {
+    const { id } = receta(c);
+    almacen.editarReceta(id, Receta.parse(await c.req.json()));
+    return c.json(almacen.receta(id));
+  });
+  app.post("/api/recetas/:id/restaurar", (c) => {
+    const { id } = receta(c);
+    almacen.restaurarReceta(id);
+    return c.json(almacen.receta(id));
+  });
+
+  app.get("/api/posts", (c) => c.json(almacen.posts()));
+  app.post("/api/posts", async (c) => {
+    const { enlaces, conVideo } = z.object({ enlaces: z.string().max(200_000), conVideo: z.boolean() }).parse(await c.req.json());
+    const codigos = codigosEn(enlaces);
+    if (!codigos.length) throw falla(400, "No encontré ningún enlace de Instagram. Debe verse como instagram.com/p/… o instagram.com/reel/…");
+    const nuevos = codigos.filter((x) => almacen.agregarPost({ codigo: x, url: urlDe(x), conVideo }));
+    void cola.avisar();
+    return c.json({ nuevos: nuevos.length, repetidos: codigos.length - nuevos.length });
+  });
+  app.post("/api/posts/manual", bodyLimit({ maxSize: 310 * 1024 * 1024, onError: () => { throw falla(400, "El video pesa más de 300 MB."); } }), async (c) => {
+    const f = await c.req.formData();
+    const texto = String(f.get("texto") ?? "").trim(), video = f.get("video"), enlace = String(f.get("enlace") ?? "");
+    const conArchivo = video instanceof File && video.size > 0;
+    if (!texto && !conArchivo) throw falla(400, "Pega el texto de la receta o elige un video.");
+    const deInstagram = codigosEn(enlace)[0];
+    const id = deInstagram ?? `manual-${randomBytes(6).toString("hex")}`;
+    if (almacen.tieneEdiciones(id)) throw falla(409, "Ese post tiene recetas editadas por ti. Restaura la versión original antes de reemplazarlo.");
+    if (almacen.post(id)?.estado === "procesando") throw falla(409, "Ese post se está procesando. Espera a que termine.");
+    const carpeta = path.join(videos, id);
+    if (conArchivo) {
+      await mkdir(carpeta, { recursive: true });
+      const ruta = path.join(carpeta, "01.mp4"), nuevo = path.join(carpeta, "nuevo.mp4");
+      await writeFile(nuevo, video.stream());
+      try { await duracion(nuevo); } catch { await rm(nuevo, { force: true }); throw falla(400, "Ese archivo no es un video válido."); }
+      await rm(ruta, { force: true });
+      await rename(nuevo, ruta);
+    }
+    const datos = { texto, videos: conArchivo ? ["01.mp4"] : [] };
+    if (!almacen.agregarPost({ codigo: id, url: deInstagram ? urlDe(deInstagram) : null, conVideo: conArchivo, ...datos })) {
+      const antes = almacen.post(id)!;
+      almacen.cambiarPost(id, { texto: texto || antes.texto || "", con_video: conArchivo || antes.con_video, estado: "pendiente",
+        ...(conArchivo && { videos: datos.videos, transcripcion: null, miniatura: null }) });
+    }
+    void cola.avisar();
+    return c.json({ nuevos: 1, repetidos: 0 });
+  });
+  app.post("/api/posts/:codigo/procesar", async (c) => {
+    const x = codigo(c);
+    const { conVideo } = z.object({ conVideo: z.boolean() }).parse(await c.req.json());
+    if (almacen.tieneEdiciones(x)) throw falla(409, "Este post tiene recetas editadas por ti. Restaura la versión original antes de reprocesar.");
+    if (almacen.post(x)!.estado !== "procesando") almacen.cambiarPost(x, { estado: "pendiente", con_video: conVideo, mensaje: null });
+    void cola.avisar();
+    return c.json({ ok: true });
+  });
+  const libre = (x: string) => { if (almacen.post(x)!.estado === "procesando") throw falla(409, "Se está procesando. Espera a que termine."); };
+  app.delete("/api/posts/:codigo", async (c) => {
+    const x = codigo(c);
+    libre(x);
+    almacen.borrarPost(x);
+    await rm(path.join(videos, x), { recursive: true, force: true });
+    return c.json({ ok: true });
+  });
+  app.delete("/api/posts/:codigo/videos", async (c) => {
+    const x = codigo(c);
+    libre(x);
+    for (const v of almacen.post(x)!.videos) await rm(path.join(videos, x, v), { force: true });
+    almacen.cambiarPost(x, { videos: [] });
+    return c.json({ ok: true });
+  });
+
+  app.get("/api/ajustes", (c) => c.json({
+    proveedor: almacen.ajuste("proveedor"), modelo: almacen.ajuste("modelo"),
+    proveedores: proveedores.map(({ id, nombre, modeloPorDefecto }) => ({ id, nombre, modeloPorDefecto })),
+  }));
+  app.get("/api/modelos/:proveedor", async (c) => {
+    const p = proveedores.find((x) => x.id === c.req.param("proveedor"));
+    if (!p) throw falla(404, "Ese proveedor no está configurado.");
+    try { return c.json(await p.modelos()); } catch (e) { throw falla(400, e instanceof Error ? e.message : String(e)); }
+  });
+  app.put("/api/ajustes", async (c) => {
+    const a = z.object({ proveedor: z.enum(proveedores.map((p) => p.id)), modelo: z.string().trim().min(1).max(200).regex(/^[^-\s]\S*$/) }).parse(await c.req.json());
+    almacen.guardarAjuste("proveedor", a.proveedor);
+    almacen.guardarAjuste("modelo", a.modelo);
+    return c.json({ ok: true });
+  });
+
+  app.all("/api/*", () => { throw falla(404, "No existe."); });
+
+  app.get("/archivos/:codigo/:nombre", (c) => {
+    const { codigo: x, nombre } = c.req.param();
+    if (!esCodigo(x) || !/^\d\d\.(mp4|jpg)$/.test(nombre)) throw falla(404, "No existe.");
+    return archivo(path.join(videos, x, nombre), c.req.header("range"), "private, no-cache");
+  });
+  app.get("/assets/:nombre{[\\w.-]+}", (c) => archivo(path.join(web, "assets", c.req.param("nombre")), undefined, "public, max-age=31536000, immutable"));
+  app.get("/:nombre{(icono\\.svg|app\\.webmanifest)}", (c) => archivo(path.join(web, c.req.param("nombre")), undefined, "no-cache"));
+  app.get("*", () => archivo(path.join(web, "index.html"), undefined, "no-cache"));
+  return app;
+}

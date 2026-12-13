@@ -1,0 +1,19 @@
+services:
+  recetas:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Dentro del contenedor siempre escucha igual; quién puede entrar se decide en "ports".
+      RECETAS_HOST: 0.0.0.0
+      RECETAS_PUERTO: 3210
+    ports:
+      - "${RECETAS_HOST:-127.0.0.1}:${RECETAS_PUERTO:-3210}:3210"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - recetas:/datos
+volumes:
+  recetas:

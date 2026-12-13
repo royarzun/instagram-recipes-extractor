@@ -1,0 +1,1 @@
+{ "name": "Recetas guardadas", "short_name": "Recetas", "lang": "es", "start_url": "/", "display": "standalone", "background_color": "#f7f4ed", "theme_color": "#f7f4ed", "icons": [{ "src": "/icono.svg", "sizes": "any", "type": "image/svg+xml" }] }
