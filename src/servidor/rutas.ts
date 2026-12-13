@@ -8,7 +8,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { CambioEvaluacion, META, Receta } from "../comun/receta.ts";
-import type { Almacen } from "./almacen.ts";
+import { NombreRepetido, type Almacen } from "./almacen.ts";
 import type { Cola } from "./cola.ts";
 import { asegurarFoto, asegurarFotos } from "./fotos.ts";
 import { codigosEn, esCodigo, urlDe } from "./instagram.ts";
@@ -75,6 +75,39 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
     if (!r) throw falla(404, "Esa receta no existe.");
     return r;
   };
+  const nombreTablero = async (c: { req: { json(): Promise<unknown> } }) => {
+    const nombre = z.object({ nombre: z.string() }).parse(await c.req.json()).nombre.trim();
+    if (!nombre) throw falla(400, "Ponle un nombre al tablero.");
+    if (nombre.length > 40) throw falla(400, "El nombre puede tener hasta 40 letras.");
+    return nombre;
+  };
+  const sinRepetir = <T,>(f: () => T): T => {
+    try { return f(); } catch (e) { if (e instanceof NombreRepetido) throw falla(409, e.message); throw e; }
+  };
+  const tablerosValidos = (ids: number[]) => {
+    if (!ids.every(Number.isSafeInteger) || !almacen.existenTableros(ids)) throw falla(400, "Ese tablero ya no existe.");
+    return ids;
+  };
+
+  app.get("/api/tableros", (c) => c.json(almacen.tableros()));
+  app.post("/api/tableros", async (c) => { const nombre = await nombreTablero(c); return c.json(sinRepetir(() => almacen.crearTablero(nombre))); });
+  app.put("/api/tableros/:id", async (c) => {
+    const id = Number(c.req.param("id"));
+    const nombre = await nombreTablero(c);
+    if (!almacen.tableros().some((t) => t.id === id)) throw falla(404, "Ese tablero no existe.");
+    sinRepetir(() => almacen.renombrarTablero(id, nombre));
+    return c.json({ ok: true });
+  });
+  app.delete("/api/tableros/:id", (c) => {
+    if (!almacen.borrarTablero(Number(c.req.param("id")))) throw falla(404, "Ese tablero no existe.");
+    return c.json({ ok: true });
+  });
+  app.put("/api/posts/:codigo/tableros", async (c) => {
+    const x = codigo(c);
+    const { tableros } = z.object({ tableros: z.array(z.number()) }).parse(await c.req.json());
+    almacen.ponerTableros(x, tablerosValidos(tableros));
+    return c.json({ ok: true });
+  });
 
   app.get("/api/recetas", (c) => c.json(almacen.resumenes()));
   app.get("/api/recetas/:id", (c) => c.json(receta(c)));
@@ -101,10 +134,12 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
 
   app.get("/api/posts", (c) => c.json(almacen.posts()));
   app.post("/api/posts", async (c) => {
-    const { enlaces, conVideo } = z.object({ enlaces: z.string().max(200_000), conVideo: z.boolean() }).parse(await c.req.json());
+    const { enlaces, conVideo, tableros } = z.object({ enlaces: z.string().max(200_000), conVideo: z.boolean(), tableros: z.array(z.number()).default([]) }).parse(await c.req.json());
     const codigos = codigosEn(enlaces);
     if (!codigos.length) throw falla(400, "No encontré ningún enlace de Instagram. Debe verse como instagram.com/p/… o instagram.com/reel/…");
+    tablerosValidos(tableros);
     const nuevos = codigos.filter((x) => almacen.agregarPost({ codigo: x, url: urlDe(x), conVideo }));
+    almacen.agregarATableros(codigos, tableros);
     void cola.avisar();
     return c.json({ nuevos: nuevos.length, repetidos: codigos.length - nuevos.length });
   });
@@ -114,6 +149,7 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
     const conArchivo = video instanceof File && video.size > 0;
     if (!texto && !conArchivo) throw falla(400, "Pega el texto de la receta o elige un video.");
     const deInstagram = codigosEn(enlace)[0];
+    const tableros = tablerosValidos(f.getAll("tableros").map(Number));
     const id = deInstagram ?? `manual-${randomBytes(6).toString("hex")}`;
     if (almacen.tieneEdiciones(id)) throw falla(409, "Ese post tiene recetas editadas por ti. Restaura la versión original antes de reemplazarlo.");
     if (almacen.post(id)?.estado === "procesando") throw falla(409, "Ese post se está procesando. Espera a que termine.");
@@ -134,6 +170,7 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
       almacen.cambiarPost(id, { texto: texto || antes.texto || "", con_video: conArchivo || antes.con_video, estado: "pendiente",
         ...(conArchivo && { videos: datos.videos, transcripcion: null, miniatura: null }) });
     }
+    almacen.agregarATableros([id], tableros);
     void cola.avisar();
     return c.json({ nuevos: 1, repetidos: 0 });
   });

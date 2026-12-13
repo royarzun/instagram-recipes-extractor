@@ -267,3 +267,68 @@ test("tableros: guardan posts, sobreviven al reprocesar y se van con el post", (
   assert.equal(a.resumenes().length, 1);
   a.cerrar();
 });
+
+test("API de tableros: validar, crear, renombrar, borrar y guardar posts", async () => {
+  const { almacen, pedir } = montar(proveedorFalso({ recetas: [recetaIA()] }).proveedor);
+  const crear = (nombre: unknown) => pedir("/api/tableros", "POST", { nombre });
+
+  assert.equal((await crear("   ")).status, 400);
+  assert.equal((await crear("x".repeat(41))).status, 400);
+  const r = await crear("  Cenas rápidas ");
+  assert.equal(r.status, 200);
+  const cenas = await r.json();
+  assert.equal(cenas.nombre, "Cenas rápidas");
+  const repetido = await crear("CENAS RÁPIDAS");
+  assert.equal(repetido.status, 409);
+  assert.equal((await repetido.json()).error, "Ya tienes un tablero con ese nombre.");
+  assert.deepEqual((await (await pedir("/api/tableros")).json()).map((t: { nombre: string }) => t.nombre), ["Cenas rápidas"]);
+
+  assert.equal((await pedir(`/api/tableros/${cenas.id}`, "PUT", { nombre: "Rápidas" })).status, 200);
+  assert.equal((await pedir("/api/tableros/999", "PUT", { nombre: "Otro" })).status, 404);
+  assert.equal((await pedir("/api/tableros/999", "PUT", { nombre: "Rápidas" })).status, 404, "404 aunque el nombre esté repetido");
+
+  almacen.agregarPost({ codigo: AAA, url: null, conVideo: false });
+  almacen.guardarRecetas(AAA, [normalizar(recetaIA(), [])]);
+  assert.equal((await pedir(`/api/posts/${AAA}/tableros`, "PUT", { tableros: [cenas.id, 999] })).status, 400);
+  assert.equal((await pedir(`/api/posts/${AAA}/tableros`, "PUT", { tableros: [cenas.id] })).status, 200);
+  assert.equal((await pedir(`/api/posts/ZZZZZ/tableros`, "PUT", { tableros: [] })).status, 404);
+  const [resumen] = await (await pedir("/api/recetas")).json();
+  assert.deepEqual(resumen.tableros, [cenas.id]);
+  assert.equal(typeof resumen.creado, "string");
+  assert.deepEqual((await (await pedir(`/api/recetas/${resumen.id}`)).json()).tableros, [cenas.id]);
+
+  assert.equal((await pedir(`/api/tableros/${cenas.id}`, "DELETE")).status, 200);
+  assert.equal((await pedir(`/api/tableros/${cenas.id}`, "DELETE")).status, 404);
+  assert.equal((await (await pedir("/api/recetas")).json()).length, 1);
+});
+
+test("al agregar enlaces se pueden elegir tableros, también para posts repetidos", async () => {
+  const { almacen, pedir } = montar(proveedorFalso({ recetas: [recetaIA()] }).proveedor, { leerPost: () => new Promise(() => {}) });
+  const t = almacen.crearTablero("Fiesta");
+  almacen.agregarPost({ codigo: BBB, url: null, conVideo: false });
+  const enlaces = `https://www.instagram.com/p/${AAA}/ https://www.instagram.com/p/${BBB}/`;
+
+  assert.equal((await pedir("/api/posts", "POST", { enlaces, conVideo: false, tableros: [999] })).status, 400);
+  assert.equal(almacen.post(AAA), null, "si un tablero no existe, no se agrega nada");
+  const r = await (await pedir("/api/posts", "POST", { enlaces, conVideo: false, tableros: [t.id] })).json();
+  assert.deepEqual(r, { nuevos: 1, repetidos: 1 });
+  almacen.guardarRecetas(AAA, [normalizar(recetaIA(), [])]);
+  almacen.guardarRecetas(BBB, [normalizar(recetaIA({ titulo: "Sopa" }), [])]);
+  assert.deepEqual(almacen.resumenes().map((x) => x.tableros), [[t.id], [t.id]]);
+});
+
+test("la subida a mano también acepta tableros", async () => {
+  const { almacen, app } = montar(proveedorFalso({ recetas: [recetaIA()] }).proveedor, { leerPost: () => new Promise(() => {}) });
+  const t = almacen.crearTablero("Fiesta");
+  const enviar = (ids: string[]) => {
+    const f = new FormData();
+    f.set("texto", "Tortilla: 2 huevos");
+    for (const id of ids) f.append("tableros", id);
+    return app.request("http://localhost/api/posts/manual", { method: "POST", headers: { host: "localhost" }, body: f });
+  };
+  assert.equal((await enviar(["999"])).status, 400);
+  assert.equal((await enviar([String(t.id)])).status, 200);
+  const codigo = almacen.posts()[0]!.codigo;
+  almacen.guardarRecetas(codigo, [normalizar(recetaIA(), [])]);
+  assert.deepEqual(almacen.resumenes()[0]!.tableros, [t.id]);
+});
