@@ -36,3 +36,8 @@ export function marcarFoto(el: Element | null | undefined) {
   document.querySelectorAll<HTMLElement>(".viaja").forEach((x) => x.classList.remove("viaja"));
   el?.classList.add("viaja");
 }
+
+/** La pantalla en la que estaba la persona antes de la actual (`null` si entró directo por un enlace). */
+let previa: string | null = null;
+export const rutaPrevia = () => previa;
+export const recordarRuta = (ruta: string) => { previa = ruta; };

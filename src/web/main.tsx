@@ -7,7 +7,7 @@ import { Ajustes } from "./Ajustes.tsx";
 import { Ficha } from "./Ficha.tsx";
 import { Inicio } from "./Inicio.tsx";
 import { Tablero } from "./Tablero.tsx";
-import { Icono } from "./piezas.tsx";
+import { Icono, recordarRuta } from "./piezas.tsx";
 import "./estilo.css";
 
 const rutaActual = () => location.hash.slice(1) || "/";
@@ -27,6 +27,7 @@ function App() {
     const cambio = () => {
       const nueva = rutaActual();
       alturas.set(anterior, scrollY);
+      recordarRuta(anterior);
       anterior = nueva;
       const aplicar = () => { flushSync(() => setRuta(nueva)); scrollTo(0, nueva.startsWith("/receta/") ? 0 : alturas.get(nueva) ?? 0); };
       if (yaAnimo || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return aplicar();

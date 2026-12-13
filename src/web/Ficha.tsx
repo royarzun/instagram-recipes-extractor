@@ -10,7 +10,7 @@ import { Editor } from "./Editor.tsx";
 import { Evaluar } from "./Evaluar.tsx";
 import { enlaceTablero } from "./FilaTableros.tsx";
 import { GuardarEn } from "./GuardarEn.tsx";
-import { Foto, Icono, Play } from "./piezas.tsx";
+import { Foto, Icono, Play, rutaPrevia } from "./piezas.tsx";
 
 /** Una fila de ingrediente: la cantidad en su columna, y "≈" si la calculó la IA. */
 export function FilaIngrediente({ i, factor }: { i: Ingrediente; factor: number }) {
@@ -21,7 +21,11 @@ export function FilaIngrediente({ i, factor }: { i: Ingrediente; factor: number 
   );
 }
 
-const Volver = () => <a className="redondo" href="#/" aria-label="Volver a recetas"><Icono de="volver" /></a>;
+/** Si la persona llegó desde Inicio o desde un tablero, vuelve ahí con el mismo scroll; si no, va a Inicio. */
+const Volver = () => {
+  const previa = rutaPrevia();
+  return <a className="redondo" href="#/" aria-label="Volver" onClick={(e) => { if (previa === "/" || previa?.startsWith("/tablero/")) { e.preventDefault(); history.back(); } }}><Icono de="volver" /></a>;
+};
 
 export function Ficha({ id }: { id: string }) {
   const { datos: r, setDatos, error, recargar } = useApi<RecetaGuardada>(`/recetas/${id}`);
@@ -77,7 +81,7 @@ export function Ficha({ id }: { id: string }) {
             {post.url && "share" in navigator && <button className="redondo plano" aria-label="Compartir"
               onClick={() => void navigator.share({ title: d.titulo, url: post.url! }).catch(() => {})}><Icono de="compartir" /></button>}
           </div>
-          <button className="fuerte" onClick={() => setGuardando(true)}>Guardar</button>
+          <button className="fuerte" aria-haspopup="dialog" onClick={() => setGuardando(true)}>Guardar</button>
         </div>
         <h1>{d.titulo}</h1>
         {post.url && <p className="autor">Receta de <a href={post.url} target="_blank" rel="noreferrer">{post.autor ? `@${post.autor}` : "Instagram"}</a></p>}
