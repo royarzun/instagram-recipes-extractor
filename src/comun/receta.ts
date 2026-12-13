@@ -88,10 +88,14 @@ export interface Calidad { modelo: string | null; recetas: { evaluadas: number; 
 /** Criterio para seguir, de docs/diseno.md: 8 de 10, con una muestra mínima, en al menos dos LLM. */
 export const META = { proporcion: 0.8, minimo: 10, modelos: 2 } as const;
 
-export interface RecetaGuardada { id: number; editada: boolean; datos: Receta; post: Post; modelo: string | null; evaluacion: Evaluacion }
+export interface RecetaGuardada { id: number; editada: boolean; datos: Receta; post: Post; modelo: string | null; evaluacion: Evaluacion; tableros: number[] }
 
 /** Versión corta para la biblioteca. */
 export interface Resumen {
   id: number; codigo: string; titulo: string; clase: Receta["clase"]; tipo_plato: string; ingrediente_principal: string;
   dieta: string[]; minutos: number | null; miniatura: string | null; autor: string | null; busqueda: string;
+  /** Tableros propios donde está su post. */
+  tableros: number[];
+  /** Cuándo se agregó el post, en UTC ("2026-12-13 15:04:05"). */
+  creado: string;
 }

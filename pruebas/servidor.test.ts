@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import { after, test } from "node:test";
 import type { RecetaGuardada } from "../src/comun/receta.ts";
-import { Almacen } from "../src/servidor/almacen.ts";
+import { Almacen, NombreRepetido } from "../src/servidor/almacen.ts";
 import { Cola, type Herramientas } from "../src/servidor/cola.ts";
 import { extraerRecetas, normalizar } from "../src/servidor/extraer.ts";
 import type { Proveedor } from "../src/servidor/llm/proveedor.ts";
@@ -212,5 +212,58 @@ test("una biblioteca anterior gana la columna del modelo sin perder recetas", ()
   assert.equal(a.receta(1)!.modelo, null);
   a.evaluar(1, { cocinable: true });
   assert.deepEqual(a.calidad(), [{ modelo: null, recetas: { evaluadas: 1, buenas: 1 }, clips: { evaluados: 0, buenos: 0 } }]);
+  a.cerrar();
+});
+
+test("tableros: crear, renombrar y borrar, sin repetir nombres", () => {
+  const a = new Almacen(":memory:");
+  const cenas = a.crearTablero("Cenas rápidas");
+  const fiesta = a.crearTablero("Fiesta");
+  assert.deepEqual(a.tableros().map((t) => t.nombre), ["Fiesta", "Cenas rápidas"]);
+  assert.throws(() => a.crearTablero("cenas RÁPIDAS"), NombreRepetido);
+  assert.throws(() => a.renombrarTablero(fiesta.id, "Cenas rápidas"), NombreRepetido);
+  assert.equal(a.renombrarTablero(fiesta.id, "Para invitados"), true);
+  assert.equal(a.renombrarTablero(999, "Otro"), false);
+  assert.equal(a.borrarTablero(cenas.id), true);
+  assert.equal(a.borrarTablero(cenas.id), false);
+  assert.deepEqual(a.tableros().map((t) => t.nombre), ["Para invitados"]);
+  a.cerrar();
+});
+
+test("tableros: guardan posts, sobreviven al reprocesar y se van con el post", () => {
+  const a = new Almacen(":memory:");
+  const t1 = a.crearTablero("Uno"), t2 = a.crearTablero("Dos");
+  a.agregarPost({ codigo: AAA, url: null, conVideo: false });
+  a.agregarPost({ codigo: BBB, url: null, conVideo: false });
+  a.guardarRecetas(AAA, [normalizar(recetaIA(), []), normalizar(recetaIA({ titulo: "Sopa" }), [])]);
+  a.guardarRecetas(BBB, [normalizar(recetaIA({ titulo: "Queque" }), [])]);
+
+  a.ponerTableros(AAA, [t1.id, t2.id]);
+  const tablerosDe = (titulo: string) => a.resumenes().find((r) => r.titulo === titulo)!.tableros.sort();
+  assert.deepEqual(tablerosDe("Tortilla"), [t1.id, t2.id].sort());
+  assert.deepEqual(tablerosDe("Sopa"), [t1.id, t2.id].sort(), "las dos recetas del post quedan guardadas");
+  assert.deepEqual(tablerosDe("Queque"), []);
+  assert.match(a.resumenes()[0]!.creado, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+
+  a.ponerTableros(AAA, [t2.id]);
+  assert.deepEqual(tablerosDe("Tortilla"), [t2.id]);
+  assert.throws(() => a.ponerTableros(AAA, [t1.id, 999]), RangeError);
+  assert.deepEqual(tablerosDe("Tortilla"), [t2.id], "si un tablero no existe, no cambia nada");
+
+  a.guardarRecetas(AAA, [normalizar(recetaIA({ titulo: "Tortilla nueva" }), [])]);
+  assert.deepEqual(tablerosDe("Tortilla nueva"), [t2.id], "reprocesar no pierde los tableros");
+  assert.deepEqual(a.receta(a.resumenes().find((r) => r.titulo === "Tortilla nueva")!.id)!.tableros, [t2.id]);
+
+  a.agregarATableros([AAA, BBB], [t1.id]);
+  a.agregarATableros([AAA], [t1.id]);
+  assert.deepEqual(tablerosDe("Queque"), [t1.id]);
+  assert.deepEqual(tablerosDe("Tortilla nueva"), [t1.id, t2.id].sort());
+  assert.equal(a.existenTableros([t1.id, t2.id]), true);
+  assert.equal(a.existenTableros([t1.id, 999]), false);
+
+  a.borrarTablero(t1.id);
+  assert.equal(a.resumenes().length, 2, "borrar un tablero no borra recetas");
+  a.borrarPost(AAA);
+  assert.equal(a.resumenes().length, 1);
   a.cerrar();
 });

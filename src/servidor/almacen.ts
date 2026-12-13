@@ -1,9 +1,14 @@
 import { DatabaseSync } from "node:sqlite";
 import { nombreFoto, portadaDe } from "../comun/foto.ts";
 import { Receta, type Calidad, type CambioEvaluacion, type Evaluacion, type Post, type RecetaGuardada, type Resumen } from "../comun/receta.ts";
+import type { TableroPropio } from "../comun/tableros.ts";
 
 type Fila = Record<string, any>;
 const sinTildes = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+export class NombreRepetido extends Error {
+  constructor() { super("Ya tienes un tablero con ese nombre."); }
+}
 
 export class Almacen {
   #db: DatabaseSync;
@@ -24,7 +29,12 @@ export class Almacen {
       CREATE TABLE IF NOT EXISTS ajustes (clave TEXT PRIMARY KEY, valor TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS evaluaciones (
         receta INTEGER UNIQUE REFERENCES recetas(id) ON DELETE SET NULL, modelo TEXT, cocinable INTEGER, clips TEXT NOT NULL DEFAULT '{}',
-        actualizado TEXT NOT NULL DEFAULT (datetime('now')));`);
+        actualizado TEXT NOT NULL DEFAULT (datetime('now')));
+      CREATE TABLE IF NOT EXISTS tableros (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, nombre TEXT NOT NULL UNIQUE COLLATE NOCASE, creado TEXT NOT NULL DEFAULT (datetime('now')));
+      CREATE TABLE IF NOT EXISTS tablero_posts (
+        tablero INTEGER NOT NULL REFERENCES tableros(id) ON DELETE CASCADE, post TEXT NOT NULL REFERENCES posts(codigo) ON DELETE CASCADE,
+        agregado TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (tablero, post));`);
     // Bibliotecas creadas antes de registrar el modelo.
     if (!this.#db.prepare("SELECT 1 FROM pragma_table_info('recetas') WHERE name = 'modelo'").get()) this.#db.exec("ALTER TABLE recetas ADD COLUMN modelo TEXT");
     // Si el servidor se apagó a medio proceso, se retoma.
@@ -84,7 +94,8 @@ export class Almacen {
 
   receta(id: number): RecetaGuardada | null {
     const f = this.#db.prepare("SELECT * FROM recetas WHERE id = ?").get(id) as Fila | undefined;
-    return f ? { id: f.id, editada: f.editada != null, datos: JSON.parse(f.editada ?? f.original), post: this.post(f.post)!, modelo: f.modelo, evaluacion: this.#evaluacion(f.id) } : null;
+    return f ? { id: f.id, editada: f.editada != null, datos: JSON.parse(f.editada ?? f.original), post: this.post(f.post)!, modelo: f.modelo,
+      evaluacion: this.#evaluacion(f.id), tableros: this.#tablerosDe(f.post) } : null;
   }
 
   #evaluacion(id: number): Evaluacion {
@@ -135,7 +146,8 @@ export class Almacen {
   restaurarReceta(id: number): boolean { return this.#db.prepare("UPDATE recetas SET editada = NULL WHERE id = ?").run(id).changes === 1; }
 
   resumenes(): Resumen[] {
-    return (this.#db.prepare(`SELECT r.id, coalesce(r.editada, r.original) datos, p.autor, p.miniatura, p.codigo FROM recetas r
+    return (this.#db.prepare(`SELECT r.id, coalesce(r.editada, r.original) datos, p.autor, p.miniatura, p.codigo, p.creado,
+      (SELECT json_group_array(tablero) FROM tablero_posts WHERE post = p.codigo) tableros FROM recetas r
       JOIN posts p ON p.codigo = r.post ORDER BY p.orden DESC, r.id`).all() as Fila[]).map((f) => {
       const d: Receta = JSON.parse(f.datos);
       const portada = portadaDe(d);
@@ -143,8 +155,62 @@ export class Almacen {
         id: f.id, codigo: f.codigo, titulo: d.titulo, clase: d.clase, tipo_plato: d.tipo_plato, ingrediente_principal: d.ingrediente_principal, dieta: d.dieta,
         minutos: d.minutos.valor, autor: f.autor, miniatura: f.miniatura ? `/archivos/${f.codigo}/${portada ? nombreFoto(portada) : f.miniatura}` : null,
         busqueda: sinTildes([d.titulo, d.tipo_plato, d.ingrediente_principal, ...d.dieta, f.autor ?? "", ...d.ingredientes.map((i) => i.nombre)].join(" ")),
+        tableros: JSON.parse(f.tableros), creado: f.creado,
       };
     });
+  }
+
+  tableros(): TableroPropio[] {
+    return this.#db.prepare("SELECT id, nombre, creado FROM tableros ORDER BY id DESC").all() as unknown as TableroPropio[];
+  }
+
+  /** Compara en JS: el NOCASE de SQLite no pliega tildes (Á/á). */
+  #nombreLibre(nombre: string, salvo = 0) {
+    const clave = nombre.toLowerCase();
+    if (this.tableros().some((t) => t.id !== salvo && t.nombre.toLowerCase() === clave)) throw new NombreRepetido();
+  }
+
+  crearTablero(nombre: string): TableroPropio {
+    this.#nombreLibre(nombre);
+    return this.#db.prepare("INSERT INTO tableros (nombre) VALUES (?) RETURNING id, nombre, creado").get(nombre) as unknown as TableroPropio;
+  }
+
+  /** Devuelve false si el tablero no existe. */
+  renombrarTablero(id: number, nombre: string): boolean {
+    this.#nombreLibre(nombre, id);
+    return this.#db.prepare("UPDATE tableros SET nombre = ? WHERE id = ?").run(nombre, id).changes === 1;
+  }
+
+  /** Las recetas no se tocan: solo se van del tablero. */
+  borrarTablero(id: number): boolean { return this.#db.prepare("DELETE FROM tableros WHERE id = ?").run(id).changes === 1; }
+
+  existenTableros(ids: number[]): boolean {
+    const unicos = [...new Set(ids)];
+    if (!unicos.length) return true;
+    const f = this.#db.prepare(`SELECT count(*) n FROM tableros WHERE id IN (${unicos.map(() => "?").join(",")})`).get(...unicos) as Fila;
+    return f.n === unicos.length;
+  }
+
+  #tablerosDe(codigo: string): number[] {
+    return (this.#db.prepare("SELECT tablero FROM tablero_posts WHERE post = ? ORDER BY tablero").all(codigo) as Fila[]).map((f) => f.tablero);
+  }
+
+  /** Deja el post exactamente en estos tableros. */
+  ponerTableros(codigo: string, ids: number[]) {
+    if (!this.existenTableros(ids)) throw new RangeError("Ese tablero ya no existe.");
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      this.#db.prepare("DELETE FROM tablero_posts WHERE post = ?").run(codigo);
+      const s = this.#db.prepare("INSERT INTO tablero_posts (tablero, post) VALUES (?, ?)");
+      for (const id of new Set(ids)) s.run(id, codigo);
+      this.#db.exec("COMMIT");
+    } catch (e) { this.#db.exec("ROLLBACK"); throw e; }
+  }
+
+  /** Suma estos posts a estos tableros, sin quitarlos de otros. */
+  agregarATableros(codigos: string[], ids: number[]) {
+    const s = this.#db.prepare("INSERT INTO tablero_posts (tablero, post) VALUES (?, ?) ON CONFLICT DO NOTHING");
+    for (const codigo of codigos) for (const id of new Set(ids)) s.run(id, codigo);
   }
 
   ajuste(clave: string): string | null { return (this.#db.prepare("SELECT valor FROM ajustes WHERE clave = ?").get(clave) as Fila | undefined)?.valor ?? null; }
