@@ -1,0 +1,49 @@
+# Diseño: recetas de Instagram, fáciles de cocinar
+
+Acordado el 2026-12-13. Estado: prototipo hecho, pendiente de evaluación.
+
+## Qué es
+App web gratuita y de código abierto que cada hogar levanta en su propio equipo. Convierte posts de cocina guardados en
+Instagram en fichas estándar, con un clip del video por paso. Público: personas con conocimiento técnico moderado.
+
+## Decisiones
+| Tema | Decisión |
+|---|---|
+| Instalación | Docker para quien usa API key. Ejecución directa (`npm start`) para quien usa la sesión de Claude Code, porque en macOS vive en el llavero y un contenedor no la lee |
+| Usuarios | Una biblioteca por instalación, sin cuentas, contraseña opcional |
+| Entrada | Carga masiva con la exportación oficial (JSON); link pegado para las nuevas; Atajo de iOS si funciona al probarlo |
+| Instagram | Nunca se piden contraseña ni cookies. Descarga anónima con `yt-dlp`, subida manual si falla. Avisar que los términos prohíben la recolección automatizada |
+| LLM | El usuario elige: Gemini, OpenAI, Claude, OpenRouter; Ollama experimental. Debe aceptar imágenes |
+| Video | Nunca se envía el video: se mandan texto, capturas numeradas (2 por segundo) y transcripción local con Whisper |
+| Cuándo usar video | Primero el texto; el video si faltan pasos o si se pide |
+| Ficha | Español, unidades métricas, compatible con `schema.org/Recipe`. Conserva el texto original |
+| Grupos de ingredientes | Separados por propósito (masa, relleno, adobo, salsa, para servir), en orden de uso. Se respetan los grupos del post. Un ingrediente con cantidades distintas en dos partes se repite en cada una; si hay un solo total, no se reparte. Los platos de una sola parte van sin grupos |
+| Datos faltantes | La IA puede estimar, siempre marcado y editable. Si la mayoría de las cantidades son estimadas, queda "incompleta" |
+| Clasificación | Receta, incompleta, no es receta. Corregible; nada se borra en silencio |
+| Varias recetas por post | Una ficha por receta, enlazadas al mismo post |
+| Ediciones | Se guarda sin aprobación previa; reprocesar nunca pisa lo editado a mano |
+| Videos | Se conservan en el equipo (unos 11 MB cada uno), con opción de borrarlos |
+| Modo cocina | Un paso a la vez, letra grande, clip en repetición sin sonido, ajuste de porciones, pantalla encendida (requiere HTTPS) |
+| Tecnología | TypeScript, SQLite, `yt-dlp` y `ffmpeg` |
+
+## Sesión de Claude Code
+La app solo ejecuta `claude -p`, sin herramientas y sin leer ni guardar credenciales. Los
+[términos de Anthropic](https://code.claude.com/docs/en/legal-and-compliance) no permiten que terceros canalicen
+solicitudes de sus usuarios por planes de suscripción, y este caso no queda claro. Por eso **no va en la versión pública
+hasta que Anthropic confirme**.
+
+## Fuera de la primera versión
+Planificación semanal, lista de compras, despensa, TikTok, YouTube y entrar con la cuenta de ChatGPT.
+
+## Aprendido en el prototipo
+- Los cambios de escena no bastan para ubicar pasos: con cámara fija se pierden cortes.
+- `fps=2:round=down` de ffmpeg entrega cada captura 0,47 s después de lo que indica su número. Hay que compensarlo.
+- El texto en pantalla y la voz traen datos que no están en el post.
+- Reprocesar el mismo post cambia las estimaciones y el número de pasos (chicken tikka: de 6 a 5 porciones, de 13 a 17 pasos).
+  No reprocesar sin que lo pida el usuario.
+- El texto del post es contenido de terceros: el LLM debe correr sin herramientas.
+
+## Criterio para seguir
+- Al menos 8 de cada 10 recetas cocinables sin corregir.
+- Al menos 8 de cada 10 clips muestran la acción correcta, con 1 segundo de error como máximo.
+- El método funciona con al menos dos LLM distintos.
