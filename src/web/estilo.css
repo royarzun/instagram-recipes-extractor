@@ -25,6 +25,11 @@ legend { padding: 0; }
 button, .boton { font: inherit; font-weight: 600; color: inherit; background: var(--gris); border: 0; border-radius: 99px; min-height: 44px; padding: 8px 18px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; touch-action: manipulation; transition: scale .12s, background-color .15s; }
 button:active, .boton:active { scale: .97; }
 button:disabled { opacity: .4; cursor: default; scale: none; }
+/* El modo cocina conserva los botones y el foco de siempre. */
+.cocina { --carta: #fff; --tinta: #10241a; }
+@media (prefers-color-scheme: dark) { .cocina { --carta: #16241c; --tinta: #edf4ea; } }
+:where(.cocina) button, :where(.cocina) .boton { background: var(--carta); border: 1.5px solid var(--linea); min-height: 48px; padding: 8px 20px; }
+.cocina :focus-visible { outline: 3px solid var(--aji); outline-offset: 2px; box-shadow: 0 0 0 2px var(--verde); }
 .fuerte { background: var(--accion); color: var(--sobre-accion); font-weight: 700; }
 .plano { background: none; }
 .peligro { color: var(--tomate); }
@@ -172,7 +177,7 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 
 /* Cocinar: conserva su letra y sus colores */
 .cocina { position: fixed; inset: 0; z-index: 10; background: #08130d; color: #eef6ea; display: grid; grid-template: minmax(0, 1fr) auto auto / 100%; --suave: #a9bdb0; --linea: #26392e; overscroll-behavior: none; touch-action: pan-y; font-family: "Bricolage Grotesque Variable", system-ui, sans-serif; font-size: 1.0625rem; line-height: 1.5; }
-.cocina .fuerte { background: var(--aji); color: var(--sobre-aji); font-weight: 700; font-size: 1.125rem; }
+.cocina .fuerte { background: var(--aji); color: var(--sobre-aji); border-color: var(--aji); font-weight: 700; font-size: 1.125rem; }
 .cocina .escena { min-height: 0; position: relative; cursor: pointer; }
 .cocina .escena > * { width: 100%; height: 100%; object-fit: cover; display: block; background: #08130d; }
 .cocina .escena::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(8 19 13 / .6), transparent 24%, transparent 76%, #08130d); height: auto; pointer-events: none; }
@@ -247,6 +252,7 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
   button:hover:not(:disabled, .fuerte, .fichita[aria-pressed="true"], .tira button, .ver-video, .cocina button), .boton:hover:not(.fuerte) { background: color-mix(in srgb, var(--gris) 80%, var(--tinta) 8%); }
   .fuerte:hover { background: color-mix(in srgb, var(--accion) 85%, var(--fondo)); }
   .cocina .fuerte:hover { background: #ffd95f; }
+  .cocina .poner-reloj:hover:not(:disabled) { border-color: currentColor; }
   .tira button:hover .play { background: var(--accion); color: var(--sobre-accion); }
 }
 
