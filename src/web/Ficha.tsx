@@ -2,11 +2,14 @@ import { useState } from "react";
 import { mitadDe, nombreFoto, portadaDe } from "../comun/foto.ts";
 import { agrupar, textoCantidad } from "../comun/porciones.ts";
 import type { Ingrediente, RecetaGuardada, Resumen } from "../comun/receta.ts";
+import type { TableroPropio } from "../comun/tableros.ts";
 import { api, enCache, mensajeDe, useApi } from "./api.ts";
 import { Clip } from "./Clip.tsx";
 import { Cocina } from "./Cocina.tsx";
 import { Editor } from "./Editor.tsx";
 import { Evaluar } from "./Evaluar.tsx";
+import { enlaceTablero } from "./FilaTableros.tsx";
+import { GuardarEn } from "./GuardarEn.tsx";
 import { Foto, Icono, Play } from "./piezas.tsx";
 
 /** Una fila de ingrediente: la cantidad en su columna, y "≈" si la calculó la IA. */
@@ -27,6 +30,8 @@ export function Ficha({ id }: { id: string }) {
   const [completo, setCompleto] = useState<string | null>(null);
   const [modo, setModo] = useState<"ver" | "cocinar" | "editar">("ver");
   const [aviso, setAviso] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const { datos: propios } = useApi<TableroPropio[]>("/tableros");
   if (!r) {
     // Mientras carga se muestra lo que ya se sabe desde la biblioteca, para que la foto no parpadee.
     const previa = enCache<Resumen[]>("/recetas")?.find((x) => String(x.id) === id);
@@ -56,6 +61,8 @@ export function Ficha({ id }: { id: string }) {
   const abrir = (m: "cocinar" | "editar") => { setModo(m); scrollTo(0, 0); };
   const estimados = d.ingredientes.some((i) => i.estimado) || (d.porciones.valor && d.porciones.estimado) || (d.minutos.valor && d.minutos.estimado);
 
+  const enTableros = (propios ?? []).filter((t) => r.tableros.includes(t.id));
+
   return (
     <article className="ficha">
       <div className="presentacion">
@@ -64,8 +71,17 @@ export function Ficha({ id }: { id: string }) {
         <div className="sobre"><Volver />{video && !completo && <button className="ver-video" onClick={() => { setPaso(null); setCompleto(video); }}><Play />Ver video</button>}</div>
       </div>
       <div className="cuerpo">
+        <div className="acciones-ficha">
+          <div>
+            <button className="redondo plano" aria-label="Editar receta" onClick={() => abrir("editar")}><Icono de="editar" /></button>
+            {post.url && "share" in navigator && <button className="redondo plano" aria-label="Compartir"
+              onClick={() => void navigator.share({ title: d.titulo, url: post.url! }).catch(() => {})}><Icono de="compartir" /></button>}
+          </div>
+          <button className="fuerte" onClick={() => setGuardando(true)}>Guardar</button>
+        </div>
         <h1>{d.titulo}</h1>
         {post.url && <p className="autor">Receta de <a href={post.url} target="_blank" rel="noreferrer">{post.autor ? `@${post.autor}` : "Instagram"}</a></p>}
+        {enTableros.length > 0 && <p className="autor en-tableros">En {enTableros.map((t, i) => <span key={t.id}>{i > 0 && ", "}<a href={enlaceTablero(String(t.id))}>{t.nombre}</a></span>)}</p>}
         <ul className="datos">
           {d.minutos.valor && <li><b>{d.minutos.estimado && "≈ "}{d.minutos.valor}</b> minutos</li>}
           {d.pasos.length > 0 && <li><b>{d.pasos.length}</b> {d.pasos.length === 1 ? "paso" : "pasos"}</li>}
@@ -74,10 +90,7 @@ export function Ficha({ id }: { id: string }) {
         {d.dieta.length > 0 && <p className="autor">{d.dieta.join(", ")}</p>}
         {d.falta && d.clase !== "receta" && <p className="aviso"><b>Incompleta.</b> {d.falta}</p>}
         {aviso && <p className="aviso" role="alert">{aviso}</p>}
-        <div className="cocinar-ya">
-          {d.pasos.length > 0 && <button className="fuerte ancho" onClick={() => abrir("cocinar")}>Cocinar</button>}
-          <button className={d.pasos.length ? "" : "ancho"} onClick={() => abrir("editar")}><Icono de="editar" />Editar</button>
-        </div>
+        {d.pasos.length > 0 && <div className="cocinar-ya"><button className="fuerte ancho" onClick={() => abrir("cocinar")}>Cocinar</button></div>}
         <section className="ingredientes">
           <div className="titular"><h2>Ingredientes</h2>
             {actual && <div className="porciones"><button aria-label="Una porción menos" disabled={actual <= 1} onClick={() => setPorciones(actual - 1)}>−</button>
@@ -121,6 +134,8 @@ export function Ficha({ id }: { id: string }) {
           </div>
         </details>
       </section>
+      {guardando && <GuardarEn codigo={post.codigo} marcados={r.tableros} cerrar={() => setGuardando(false)}
+        cambiado={(tableros) => setDatos({ ...r, tableros })} />}
     </article>
   );
 }
