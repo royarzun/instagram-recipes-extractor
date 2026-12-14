@@ -60,6 +60,20 @@ Solo necesitas [Docker](https://docs.docker.com/get-started/get-docker/).
 docker compose up -d
 ```
 
+<details>
+<summary>Sin clonar el repositorio, con la imagen publicada</summary>
+
+Cada versión publica una imagen para Intel y Apple Silicon. Basta un archivo `.env` como
+[`.env.example`](.env.example) en la carpeta donde estés:
+
+```sh
+docker run -d --name recetas --restart unless-stopped \
+  -p 127.0.0.1:3210:3210 --env-file .env -v recetas:/datos \
+  ghcr.io/royarzun/instagram-recipes-extractor:latest
+```
+
+</details>
+
 ### Sin Docker
 
 Necesitas [Node](https://nodejs.org) 24 o superior, [ffmpeg](https://ffmpeg.org) y
