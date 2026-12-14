@@ -124,6 +124,7 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
     return c.json(almacen.receta(id));
   });
 
+  app.get("/api/cocinadas", (c) => c.json(almacen.cocinadas()));
   const cocinada = async (c: { req: { json(): Promise<unknown> } }) => {
     const r = DatosCocinada.safeParse(await c.req.json());
     if (!r.success) throw falla(400, r.error.issues[0]!.message);

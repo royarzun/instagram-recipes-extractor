@@ -29,7 +29,7 @@ export function FilaIngrediente({ i, factor }: { i: Ingrediente; factor: number 
 const Volver = () => (
   <a className="redondo" href="#/" aria-label="Volver" onClick={(e) => {
     const previa = rutaPrevia();
-    if (previa === "/" || previa?.startsWith("/tablero/")) { e.preventDefault(); history.back(); }
+    if (previa === "/" || previa === "/cocinadas" || previa?.startsWith("/tablero/")) { e.preventDefault(); history.back(); }
   }}><Icono de="volver" /></a>
 );
 

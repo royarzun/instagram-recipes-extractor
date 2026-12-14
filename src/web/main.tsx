@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { Agregar } from "./Agregar.tsx";
 import { Ajustes } from "./Ajustes.tsx";
 import { Ficha } from "./Ficha.tsx";
+import { Historial } from "./Historial.tsx";
 import { Inicio } from "./Inicio.tsx";
 import { Tablero } from "./Tablero.tsx";
 import { leerRutaReceta } from "../comun/rutaCocinar.ts";
@@ -44,11 +45,11 @@ function App() {
   const receta = leerRutaReceta(ruta);
   if (receta) return <main><Ficha key={receta.id} {...receta} /></main>;
   const tablero = /^\/tablero\/(.+)$/.exec(ruta)?.[1];
-  const actual = (a: string) => ruta === a || (a === "/" && ruta.startsWith("/tablero/"));
+  const actual = (a: string) => ruta === a || (a === "/" && (ruta === "/cocinadas" || ruta.startsWith("/tablero/")));
   return (
     <div className="app">
       <main className="con-pestanas">{tablero ? <Tablero key={tablero} clave={decodificar(tablero)} />
-        : ruta === "/agregar" ? <Agregar /> : ruta === "/ajustes" ? <Ajustes /> : <Inicio />}</main>
+        : ruta === "/cocinadas" ? <Historial /> : ruta === "/agregar" ? <Agregar /> : ruta === "/ajustes" ? <Ajustes /> : <Inicio />}</main>
       <nav className="pestanas">
         {PESTANAS.map(([a, texto, icono]) => <a key={a} href={"#" + a} aria-current={actual(a) ? "page" : undefined}><Icono de={icono} />{texto}</a>)}
       </nav>

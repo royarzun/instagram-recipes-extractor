@@ -43,6 +43,7 @@ export function Tablero({ clave }: { clave: string }) {
       </div>
       <h1 className="titulo-tablero">{t.nombre}</h1>
       <p className="suave centrado">{t.recetas.length} {t.recetas.length === 1 ? "receta" : "recetas"}</p>
+      {t.clave === "auto:cocinadas" && <p className="centrado"><a className="boton" href="#/cocinadas">Ver por fecha</a></p>}
       {aviso && <p className="aviso" role="alert">{aviso}</p>}
       {t.recetas.length
         ? <Mosaico recetas={t.recetas} conEtiquetas={t.clave === "auto:revisar"} />

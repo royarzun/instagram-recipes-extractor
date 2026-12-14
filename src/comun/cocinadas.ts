@@ -2,6 +2,8 @@ import { z } from "zod";
 
 /** Una vez que se cocinó la receta. La fecha es un día del calendario de la persona («2026-12-14»), sin hora ni zona. */
 export interface Cocinada { id: number; fecha: string; porciones: number | null; nota: string | null }
+/** Una fila del historial. `receta` es null si ya no está en la biblioteca: quedan el título y la fecha. */
+export interface VezCocinada extends Cocinada { receta: number | null; titulo: string; miniatura: string | null }
 
 const partes = (fecha: string) => fecha.split("-").map(Number) as [number, number, number];
 const dos = (n: number) => String(n).padStart(2, "0");
@@ -30,6 +32,18 @@ export function textoFecha(fecha: string, hoy = diaLocal()): string {
   if (fecha === diaLocal(new Date(a, m - 1, d - 1))) return "ayer";
   const [anio, mes, dia] = partes(fecha);
   return "el " + new Intl.DateTimeFormat("es", { day: "numeric", month: "long", ...(anio !== a && { year: "numeric" }) }).format(new Date(anio, mes - 1, dia));
+}
+
+/** Lo mismo, para encabezar: «Hoy», «3 de marzo». */
+export const tituloFecha = (fecha: string, hoy = diaLocal()) => textoFecha(fecha, hoy).replace(/^el /, "").replace(/^./, (l) => l.toUpperCase());
+
+export const textoPorciones = (n: number) => `${String(n).replace(".", ",")} ${n === 1 ? "porción" : "porciones"}`;
+
+/** Junta lo que se cocinó el mismo día. Conserva el orden en que llega. */
+export function porDia<T extends Pick<Cocinada, "fecha">>(veces: T[]): { fecha: string; veces: T[] }[] {
+  const dias = new Map<string, T[]>();
+  for (const v of veces) dias.set(v.fecha, [...(dias.get(v.fecha) ?? []), v]);
+  return [...dias].map(([fecha, veces]) => ({ fecha, veces }));
 }
 
 /** «Cocinada ayer» o «Cocinada 3 veces, la última el 3 de marzo». Llegan de la más nueva a la más antigua. */
