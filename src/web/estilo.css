@@ -203,7 +203,7 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 .sin-video { grid-template-rows: auto minmax(0, 1fr) auto; }
 .sin-video .arriba .redondo, .sin-video .cuenta, .sin-video .relojes button { background: var(--gris); color: var(--tinta); }
 .sin-video .instruccion { align-self: center; max-height: 100%; }
-.sin-video .grande { font-size: clamp(2.2rem, 9.5vw, 3.75rem); line-height: 1.08; }
+.sin-video .grande { font-size: clamp(2.2rem, min(9.5vw, 11dvh), 3.75rem); line-height: 1.08; }
 
 /* Temporizadores */
 /* Errarle por poco a un temporizador no debe cambiar de paso. */
@@ -211,6 +211,7 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 .relojes button { min-height: 48px; padding: 4px 14px 4px 10px; gap: 6px; }
 .relojes button .icono { width: 18px; height: 18px; }
 .relojes b { font-variant-numeric: tabular-nums; }
+.cocina .abajo .activar { flex: 0 0 100%; min-height: 48px; }
 /* Un temporizador que terminó es lo más visible de la pantalla: barra ancha, en el color de la acción principal. */
 .listos { flex: 0 0 100%; display: grid; gap: 2px; padding: 8px 8px 8px 16px; border-radius: var(--curva); background: var(--accion); color: var(--sobre-accion); animation: asoma .35s cubic-bezier(.2, .9, .3, 1); }
 @keyframes asoma { from { translate: 0 16px; opacity: 0; } }
@@ -312,6 +313,16 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
   .sin-video .arriba { padding: 12px 0 0; }
   .sin-video .instruccion, .sin-video .mas { grid-area: 2 / 1; }
   .sin-video .abajo { grid-area: 3 / 1; }
+}
+
+/* Teléfono horizontal: cada pixel de alto es para la instrucción */
+@media (max-height: 500px) {
+  .cocina { padding-block: 12px; }
+  .cocina .instruccion { padding-block: 4px 8px; }
+  .cocina .abajo { gap: 8px 12px; }
+  .cocina .abajo > button { min-height: 52px; }
+  .cocina .abajo > .redondo { width: 52px; height: 52px; }
+  .sin-video .arriba { padding-top: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

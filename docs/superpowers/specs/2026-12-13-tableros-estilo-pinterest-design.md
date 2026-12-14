@@ -130,7 +130,11 @@ Mientras se cocina:
 
 - **Ingredientes:** el clip cede espacio a la lista, hasta un cuarto de la pantalla. Si aun así no cabe, un botón dice cuántos
   faltan («2 más ↓») y baja al tocarlo.
-- **Temporizadores:** tocar uno lleva a su paso. Ahí se ve la cuenta regresiva y se cancela con su propio botón.
+- **Temporizadores:** tocar uno lleva a su paso. Ahí se ve la cuenta regresiva y se cancela con su propio botón. Mientras se mira
+  ese paso, el botón principal es «Volver al paso 8», y el paso guardado no cambia.
+- **Al cerrar la página:** los temporizadores se guardan con el paso y siguen contando. Al volver, uno que ya terminó dice hace
+  cuánto («Paso 5: listo hace 4 min»). Si el navegador deja muda la alarma hasta el próximo toque, la pantalla lo pide.
+- **Varios avisos a la vez:** se juntan en uno («Pasos 5 y 7: ¡listos!»), que se abre con «Ver».
 - **Alarma:** se repite cada 3 segundos hasta que se cierra el aviso, con un tope de 2 minutos. La página tiene que estar abierta.
 
 ## 3. Mosaico
