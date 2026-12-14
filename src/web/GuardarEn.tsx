@@ -3,21 +3,33 @@ import { createPortal } from "react-dom";
 import type { Resumen } from "../comun/receta.ts";
 import { tablerosDe, type TableroPropio } from "../comun/tableros.ts";
 import { api, enCache, mensajeDe } from "./api.ts";
+import { encima } from "./navegacion.ts";
 import { Foto, Icono } from "./piezas.tsx";
 
+/** El segundo toque de un doble toque no debe activar lo que queda a la vista al cerrar la hoja. Enter y Espacio no cuentan: no traen `detail`. */
+function tragarToques() {
+  const tragar = (e: MouseEvent) => { if (e.detail) { e.preventDefault(); e.stopPropagation(); } };
+  addEventListener("click", tragar, true);
+  setTimeout(() => removeEventListener("click", tragar, true), 500);
+}
+
 /**
- * Hoja que se abre al montarse. Avisa con `cerrar` al cerrarse con Escape, tocando fuera o con `close()`. Vive en <body> para no quedar dentro de otro formulario.
- * `tranquila`: no enfoca un campo (abriría el teclado o el calendario) e ignora los toques de los primeros 600 ms, que pueden ser el segundo de un doble toque.
+ * Hoja que se abre al montarse. Avisa con `cerrar` al cerrarse con la X, con Escape, con «atrás», tocando fuera o con `close()`. Vive en <body> para no quedar dentro de otro formulario.
+ * `tranquila`: no enfoca un campo (abriría el teclado o el calendario) e ignora los toques de los primeros 600 ms y los de justo después de cerrarla, que pueden ser el segundo de un doble toque.
+ * `resumen` queda a la vista bajo el título aunque el contenido se desplace.
  */
-export function Hoja({ titulo, cerrar, tranquila = false, children }: { titulo: string; cerrar: () => void; tranquila?: boolean; children: ReactNode }) {
+export function Hoja({ titulo, resumen, cerrar, tranquila = false, children }: { titulo: string; resumen?: ReactNode; cerrar: () => void; tranquila?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const abierta = useRef(0);
-  useEffect(() => { const d = ref.current!; d.showModal(); abierta.current = performance.now(); ((!tranquila && d.querySelector<HTMLElement>("input:not([type=checkbox]), textarea, select")) || d).focus(); }, []);
+  useEffect(() => { const d = ref.current!; d.showModal(); abierta.current = performance.now(); ((!tranquila && d.querySelector<HTMLElement>("input:not([type=checkbox]), textarea, select")) || d).focus(); return encima(() => d.close()); }, []);
   return createPortal(
-    <dialog ref={ref} className="hoja" tabIndex={-1} aria-label={titulo} onClose={cerrar}
+    <dialog ref={ref} className="hoja" tabIndex={-1} aria-label={titulo} onClose={() => { if (tranquila) tragarToques(); cerrar(); }}
       onClickCapture={(e) => { if (tranquila && performance.now() - abierta.current < 600) { e.preventDefault(); e.stopPropagation(); } }}
       onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
-      <div className="hoja-cuerpo"><h2>{titulo}</h2>{children}</div>
+      <div className="hoja-cuerpo">
+        <div className="cabeza-hoja"><h2>{titulo}</h2><button type="button" className="redondo plano" aria-label="Cerrar" onClick={() => ref.current!.close()}><Icono de="cerrar" /></button>{resumen}</div>
+        {children}
+      </div>
     </dialog>, document.body);
 }
 

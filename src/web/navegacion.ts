@@ -2,7 +2,7 @@
  * Cada pantalla es una entrada del historial. La entrada recuerda desde qué ruta se llegó y qué lugar ocupa:
  * lo primero dice a dónde vuelve «Volver»; lo segundo, cómo deshacer un «atrás» si la persona decide quedarse.
  */
-type Lugar = { indice: number; desde: string | null };
+type Lugar = { indice: number; desde: string | null; encima?: boolean };
 const lugar = () => history.state as Lugar | null;
 const anotar = (l: Lugar) => history.replaceState(l, "");
 
@@ -11,6 +11,8 @@ export const rutaActual = () => location.hash.slice(1) || "/";
 export const rutaPrevia = () => lugar()?.desde ?? null;
 
 if (!lugar()) anotar({ indice: 0, desde: null });
+// Se recargó con una hoja abierta: la hoja ya no está, y su entrada sobra.
+if (lugar()!.encima) history.back();
 let indice = lugar()!.indice;
 let actual = rutaActual();
 let guardia: (() => boolean) | null = null;
@@ -57,4 +59,12 @@ export function volverA(ruta: string) {
   if (!puedeSalir()) return;
   history.replaceState(lugar(), "", "#" + ruta);
   dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+/** Hace que «atrás» cierre lo que se abrió encima de la pantalla, en vez de dejarla. Se llama al abrir; devuelve qué hacer si se cierra de otra forma. */
+export function encima(cerrar: () => void) {
+  history.pushState({ ...lugar()!, encima: true }, "");
+  const atras = () => { removeEventListener("popstate", atras); cerrar(); };
+  addEventListener("popstate", atras);
+  return () => { removeEventListener("popstate", atras); if (lugar()?.encima) history.back(); };
 }

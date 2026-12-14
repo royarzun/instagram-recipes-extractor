@@ -1,49 +1,74 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { textoPorciones } from "../comun/cocinadas.ts";
-import { claveDe, comprar, cuantoFalta, juntar, seCompra, textoLista, type CambioCompra, type RecetaEnLista } from "../comun/compras.ts";
-import { textoCantidad } from "../comun/porciones.ts";
-import type { Ingrediente, RecetaGuardada } from "../comun/receta.ts";
+import { comprar, cuantoFalta, juntar, textoLista, type CambioCompra, type Linea, type RecetaEnLista } from "../comun/compras.ts";
+import type { RecetaGuardada } from "../comun/receta.ts";
 import { api, mensajeDe, useAlTiro, useApi } from "./api.ts";
+import { Hoja } from "./GuardarEn.tsx";
 import { Cabecera, Estimado, Foto, Icono } from "./piezas.tsx";
 
-/** Un ingrediente de la ficha que se marca si ya se tiene. El agua va sin casilla: no se compra. */
-export function IngredienteMarcable({ i, factor, tengo, marcar }: { i: Ingrediente; factor: number; tengo: boolean; marcar: (clave: string, tengo: boolean) => void }) {
-  const cantidad = textoCantidad(i, factor), conCasilla = seCompra(i);
-  const detalle = <>{cantidad && <b>{i.estimado && <Estimado />}{cantidad}</b>}<span className="que">{i.nombre}{i.nota && <small>{i.nota}</small>}</span></>;
-  return <li className={cantidad ? "" : "sin-cantidad"}>{conCasilla
-    ? <label><input type="checkbox" checked={tengo} onChange={(e) => marcar(claveDe(i.nombre), e.target.checked)} />{detalle}</label>
-    : <div><span />{detalle}</div>}</li>;
+/** Una línea que se marca: en la hoja, porque ya se tiene; en la lista, porque ya se compró. */
+function LineaMarcable({ l, marcada, marcar }: { l: Linea; marcada: boolean; marcar: (marcada: boolean) => void }) {
+  return (
+    <li className={l.cantidad ? "" : "sin-cantidad"}><label>
+      <input type="checkbox" checked={marcada} onChange={(e) => marcar(e.target.checked)} />
+      {l.cantidad && <b>{l.estimado && <Estimado />}{l.cantidad}</b>}
+      <span className="que"><span className="nombre">{l.nombre}</span>{l.notas.length > 0 && <small>{l.notas.join(" · ")}</small>}{l.recetas.length > 1 && <small>Para {l.recetas.length} recetas</small>}</span>
+    </label></li>
+  );
 }
 
-/** Lo que falta de una receta, y el paso a la lista de compra. Va bajo los ingredientes. */
-export function FaltaComprar({ receta: r, porciones, cambiar }: { receta: RecetaGuardada; porciones: number | null; cambiar: (c: CambioCompra) => void }) {
+/** En la ficha: abre la hoja y resume cómo va. Si un cambio no se guardó con la hoja ya cerrada, se avisa aquí. */
+export function BotonQueFalta({ receta: r, error, abrir }: { receta: RecetaGuardada; error: string | null; abrir: () => void }) {
   const { faltan, total } = cuantoFalta(r.datos.ingredientes, r.compra.marcas);
   if (!total) return null;
-  const { enLista, porciones: pedidas } = r.compra;
+  const { enLista, porciones } = r.compra;
+  const texto = !faltan ? "Tienes todo" : faltan === total && !enLista ? "Ver qué me falta" : `${faltan === 1 ? "Te falta" : "Te faltan"} ${faltan} de ${total}`;
   return (
-    <div className="falta">
-      {enLista ? <>
-        <p>Está en tu <a href="#/compras">lista de compra</a>{pedidas !== null && `, para ${textoPorciones(pedidas)}`}.</p>
-        <div className="acciones">
-          {porciones !== null && porciones !== pedidas && <button onClick={() => cambiar({ porciones })}>Cambiar a {textoPorciones(porciones)}</button>}
-          <button onClick={() => cambiar({ enLista: false })}>Quitar de la lista</button>
-        </div>
-      </> : faltan > 0 && <button onClick={() => cambiar({ enLista: true, porciones })}><Icono de="compras" />{faltan === 1 ? "Agregar el que falta a Compras" : `Agregar los ${faltan} que faltan a Compras`}</button>}
+    <div className="que-falta">
+      <button className="ancho" aria-haspopup="dialog" onClick={abrir}><Icono de="compras" /><span>{texto}</span><Icono de="seguir" /></button>
+      <p role="status">{enLista && <>En <a href="#/compras">Compras</a>{porciones !== null && `, para ${textoPorciones(porciones)}`}</>}</p>
+      {error && <p className="aviso" role="alert">{error}</p>}
     </div>
   );
 }
 
-/** «Te faltan 5 de 13», o cómo empezar si todavía no se marca nada. */
-export function CuantoFalta({ receta: r, cambiar }: { receta: RecetaGuardada; cambiar: (c: CambioCompra) => void }) {
-  const { faltan, total } = cuantoFalta(r.datos.ingredientes, r.compra.marcas);
-  if (!total) return null;
+/**
+ * La hoja donde se marca lo que ya se tiene y se manda el resto a Compras. Cada ingrediente sale una vez, con lo que suman sus grupos.
+ * Los botones de abajo la cierran: así nunca aparece lo contrario de lo que se tocó en el mismo lugar.
+ */
+export function QueFalta({ receta: r, porciones, error, cambiar, cerrar }: {
+  receta: RecetaGuardada; porciones: number | null; error: string | null; cambiar: (c: CambioCompra) => void; cerrar: () => void;
+}) {
+  const { datos: d, compra: { enLista, porciones: pedidas, marcas } } = r;
+  const [borradas, setBorradas] = useState<{ marcas: typeof marcas; cuando: number } | null>(null);
+  const { faltan, total } = cuantoFalta(d.ingredientes, marcas);
+  const lineas = juntar([{ id: r.id, titulo: d.titulo, miniatura: null, base: d.porciones.valor, ingredientes: d.ingredientes, compra: { enLista, porciones, marcas: {} } }]);
+  const desmarcar = () => { setBorradas({ marcas, cuando: performance.now() }); cambiar({ marcas: Object.fromEntries(Object.keys(marcas).map((c) => [c, null])) }); };
+  // El segundo toque de un doble toque en «Desmarcar todo» no lo deshace.
+  const deshacer = () => { if (performance.now() - borradas!.cuando > 500) { cambiar({ marcas: borradas!.marcas }); setBorradas(null); } };
+  const alFinal = (cambio?: CambioCompra) => (e: MouseEvent<HTMLElement>) => { if (cambio) cambiar(cambio); e.currentTarget.closest("dialog")!.close(); };
+  const otras = enLista && porciones !== null && porciones !== pedidas;
   return (
-    <div className="cuanto-falta">
-      <p aria-live="polite">{faltan === total ? "Marca lo que ya tienes." : faltan ? <>{faltan === 1 ? "Te falta" : "Te faltan"} <b>{faltan}</b> de {total}</> : <b>Tienes todo</b>}</p>
-      {faltan < total && <button className="plano" onClick={() => cambiar({ marcas: Object.fromEntries(Object.keys(r.compra.marcas).map((c) => [c, null])) })}>Desmarcar todo</button>}
-    </div>
+    <Hoja titulo="¿Qué tienes en casa?" cerrar={cerrar} tranquila resumen={
+      <div className="cuanto-falta">
+        <p aria-live="polite">{faltan === total ? "Marca lo que ya tienes" : faltan ? <>{faltan === 1 ? "Te falta" : "Te faltan"} <b>{faltan}</b> de {total}</> : <b>Tienes todo</b>}{porciones !== null && <small>Para {textoPorciones(porciones)}</small>}</p>
+        {(faltan < total || borradas) && <button className="plano" onClick={borradas ? deshacer : desmarcar}>{borradas ? "Deshacer" : "Desmarcar todo"}</button>}
+      </div>}>
+      <ul className="cantidades marcables">{lineas.map((l) => <LineaMarcable key={l.clave} l={l} marcada={!!marcas[l.clave]}
+        marcar={(m) => { setBorradas(null); cambiar({ marcas: { [l.clave]: m ? "tengo" : null } }); }} />)}</ul>
+      {lineas.some((l) => l.estimado) && <LeyendaEstimado />}
+      <div className="pie-hoja">
+        {error && <p className="aviso" role="alert">{error}</p>}
+        {enLista && <button onClick={alFinal({ enLista: false })}>Quitar de Compras</button>}
+        {otras ? <button className="fuerte" onClick={alFinal({ porciones })}>Cambiar a {textoPorciones(porciones)}</button>
+          : enLista || !faltan ? <button className="fuerte" onClick={alFinal()}>Listo</button>
+          : <button className="fuerte" onClick={alFinal({ enLista: true, porciones })}>{faltan === 1 ? "Agregar el que falta a Compras" : `Agregar los ${faltan} que faltan a Compras`}</button>}
+      </div>
+    </Hoja>
   );
 }
+
+const LeyendaEstimado = () => <p className="leyenda">≈ No aparece en el post: lo calculó la IA.</p>;
 
 // Sin HTTPS el navegador no deja compartir ni copiar.
 const puedeCompartir = "share" in navigator, compartir = puedeCompartir ? "Compartir" : "clipboard" in navigator ? "Copiar" : null;
@@ -85,16 +110,12 @@ export function Compras() {
         </div>
       </Cabecera>
       <div className="pagina angosto compras">
-      {(aviso ?? fallo) && <p className="aviso" role="alert">{aviso ?? fallo}</p>}
+      {(aviso ?? fallo) && <p className="aviso flotante" role="alert">{aviso ?? fallo}</p>}
       <ul className="cantidades marcables">{lineas.map((l) => (
-        <li key={l.clave} className={l.cantidad ? "" : "sin-cantidad"}><label>
-          <input type="checkbox" checked={l.comprado} onChange={(e) => { const comprado = e.target.checked;
-            void alTiro((d) => comprar(d, l.clave, comprado), () => api<RecetaEnLista[]>("/compras", "PUT", { clave: l.clave, comprado })); }} />
-          {l.cantidad && <b>{l.estimado && <Estimado />}{l.cantidad}</b>}
-          <span className="que"><span className="nombre">{l.nombre}</span>{l.notas.length > 0 && <small>{l.notas.join(" · ")}</small>}{l.recetas.length > 1 && <small>Para {l.recetas.length} recetas</small>}</span>
-        </label></li>
+        <LineaMarcable key={l.clave} l={l} marcada={l.comprado} marcar={(comprado) =>
+          void alTiro((d) => comprar(d, l.clave, comprado), () => api<RecetaEnLista[]>("/compras", "PUT", { clave: l.clave, comprado }))} />
       ))}</ul>
-      {lineas.some((l) => l.estimado) && <p className="leyenda">≈ No aparece en el post: lo calculó la IA.</p>}
+      {lineas.some((l) => l.estimado) && <LeyendaEstimado />}
       <section className="para-recetas">
         <h2>{datos.length === 1 ? "Para esta receta" : "Para estas recetas"}</h2>
         <ul>{datos.map((r) => (

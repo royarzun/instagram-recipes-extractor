@@ -13,7 +13,7 @@ export const CambioCompra = z.object({
   enLista: z.boolean().optional(),
   porciones: z.number().positive().max(999).nullable().optional(),
   /** null quita la marca: vuelve a faltar. */
-  marcas: z.record(z.string().max(300), z.literal("tengo").nullable()).optional(),
+  marcas: z.record(z.string().max(300), z.enum(["tengo", "comprado"]).nullable()).optional(),
 });
 export type CambioCompra = z.infer<typeof CambioCompra>;
 
