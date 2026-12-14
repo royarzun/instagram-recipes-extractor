@@ -5,8 +5,10 @@ import type { RecetaGuardada, Resumen } from "../comun/receta.ts";
 const cache = new Map<string, unknown>();
 export const enCache = <T,>(ruta: string) => (cache.get(ruta) as T | undefined) ?? null;
 
-/** Guardar un post en tableros o crear un tablero no cambia las recetas: se parcha el caché en vez de vaciarlo, para que Inicio no vuelva a cargar. */
-function soloTableros(ruta: string, metodo: string, cuerpo: unknown) {
+/** Crear un tablero, guardar un post en tableros o anotar que se cocinó no cambia las recetas: se parcha el caché en vez de vaciarlo, para que Inicio no vuelva a cargar. */
+function parchar(ruta: string, metodo: string, cuerpo: unknown, datos: unknown) {
+  const cocinada = /^(\/recetas\/\d+)\/cocinadas\b/.exec(ruta)?.[1];
+  if (cocinada) { cache.set(cocinada, datos); return true; }
   if (metodo === "POST" && ruta === "/tableros") { cache.delete("/tableros"); return true; }
   const codigo = metodo === "PUT" ? /^\/posts\/([^/]+)\/tableros$/.exec(ruta)?.[1] : undefined;
   if (!codigo) return false;
@@ -27,7 +29,7 @@ export async function api<T>(ruta: string, metodo = "GET", cuerpo?: unknown): Pr
   }).catch(() => { throw new Error("No hay conexión con el servidor. Revisa que siga encendido."); });
   const datos = await r.json().catch(() => null);
   if (!r.ok) throw new Error(datos?.error ?? `Error ${r.status}`);
-  if (metodo === "GET") cache.set(ruta, datos); else if (!soloTableros(ruta, metodo, cuerpo)) cache.clear();
+  if (metodo === "GET") cache.set(ruta, datos); else if (!parchar(ruta, metodo, cuerpo, datos)) cache.clear();
   return datos as T;
 }
 

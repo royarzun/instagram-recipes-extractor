@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Cocinada } from "./cocinadas.ts";
 
 export const TIPOS_PLATO = ["desayuno", "entrada", "plato principal", "ensalada", "sopa", "acompañamiento", "pan y masas",
   "postre", "snack", "salsa", "bebida", "otro"] as const;
@@ -88,7 +89,9 @@ export interface Calidad { modelo: string | null; recetas: { evaluadas: number; 
 /** Criterio para seguir, de docs/diseno.md: 8 de 10, con una muestra mínima, en al menos dos LLM. */
 export const META = { proporcion: 0.8, minimo: 10, modelos: 2 } as const;
 
-export interface RecetaGuardada { id: number; editada: boolean; datos: Receta; post: Post; modelo: string | null; evaluacion: Evaluacion; tableros: number[] }
+export interface RecetaGuardada { id: number; editada: boolean; datos: Receta; post: Post; modelo: string | null; evaluacion: Evaluacion; tableros: number[];
+  /** De la más nueva a la más antigua. */
+  cocinadas: Cocinada[] }
 
 /** Versión corta para la biblioteca. */
 export interface Resumen {

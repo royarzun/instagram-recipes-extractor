@@ -5,12 +5,18 @@ import { tablerosDe, type TableroPropio } from "../comun/tableros.ts";
 import { api, enCache, mensajeDe } from "./api.ts";
 import { Foto, Icono } from "./piezas.tsx";
 
-/** Hoja que se abre al montarse. Avisa con `cerrar` al cerrarse con Escape, tocando fuera o con `close()`. Vive en <body> para no quedar dentro de otro formulario. */
-export function Hoja({ titulo, cerrar, children }: { titulo: string; cerrar: () => void; children: ReactNode }) {
+/**
+ * Hoja que se abre al montarse. Avisa con `cerrar` al cerrarse con Escape, tocando fuera o con `close()`. Vive en <body> para no quedar dentro de otro formulario.
+ * `tranquila`: no enfoca un campo (abriría el teclado o el calendario) e ignora los toques de los primeros 600 ms, que pueden ser el segundo de un doble toque.
+ */
+export function Hoja({ titulo, cerrar, tranquila = false, children }: { titulo: string; cerrar: () => void; tranquila?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = ref.current!; d.showModal(); (d.querySelector<HTMLElement>("input:not([type=checkbox]), textarea, select") ?? d).focus(); }, []);
+  const abierta = useRef(0);
+  useEffect(() => { const d = ref.current!; d.showModal(); abierta.current = performance.now(); ((!tranquila && d.querySelector<HTMLElement>("input:not([type=checkbox]), textarea, select")) || d).focus(); }, []);
   return createPortal(
-    <dialog ref={ref} className="hoja" tabIndex={-1} aria-label={titulo} onClose={cerrar} onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
+    <dialog ref={ref} className="hoja" tabIndex={-1} aria-label={titulo} onClose={cerrar}
+      onClickCapture={(e) => { if (tranquila && performance.now() - abierta.current < 600) { e.preventDefault(); e.stopPropagation(); } }}
+      onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
       <div className="hoja-cuerpo"><h2>{titulo}</h2>{children}</div>
     </dialog>, document.body);
 }

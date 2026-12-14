@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import type { Cocinada, DatosCocinada } from "../comun/cocinadas.ts";
 import { nombreFoto, portadaDe } from "../comun/foto.ts";
 import { Receta, type Calidad, type CambioEvaluacion, type Evaluacion, type Post, type RecetaGuardada, type Resumen } from "../comun/receta.ts";
 import type { TableroPropio } from "../comun/tableros.ts";
@@ -35,7 +36,13 @@ export class Almacen {
       CREATE TABLE IF NOT EXISTS tablero_posts (
         tablero INTEGER NOT NULL REFERENCES tableros(id) ON DELETE CASCADE, post TEXT NOT NULL REFERENCES posts(codigo) ON DELETE CASCADE,
         agregado TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (tablero, post));
-      CREATE INDEX IF NOT EXISTS tablero_posts_post ON tablero_posts(post);`);
+      CREATE INDEX IF NOT EXISTS tablero_posts_post ON tablero_posts(post);
+      -- «post» y «titulo» no son referencias a propósito: lo cocinado se conserva aunque se borre el post.
+      CREATE TABLE IF NOT EXISTS cocinadas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, receta INTEGER REFERENCES recetas(id) ON DELETE SET NULL, post TEXT NOT NULL, titulo TEXT NOT NULL,
+        fecha TEXT NOT NULL, porciones REAL, nota TEXT, creado TEXT NOT NULL DEFAULT (datetime('now')));
+      CREATE INDEX IF NOT EXISTS cocinadas_receta ON cocinadas(receta);
+      CREATE INDEX IF NOT EXISTS cocinadas_post ON cocinadas(post);`);
     // Bibliotecas creadas antes de registrar el modelo.
     if (!this.#db.prepare("SELECT 1 FROM pragma_table_info('recetas') WHERE name = 'modelo'").get()) this.#db.exec("ALTER TABLE recetas ADD COLUMN modelo TEXT");
     // Si el servidor se apagó a medio proceso, se retoma.
@@ -75,7 +82,15 @@ export class Almacen {
     return f ? this.#post(f) : null;
   }
 
-  borrarPost(codigo: string) { this.#db.prepare("DELETE FROM posts WHERE codigo = ?").run(codigo); }
+  /** Lo cocinado se conserva, con el último título que tuvo la receta. */
+  borrarPost(codigo: string) {
+    this.#enTransaccion(() => { this.#anotarTitulos(codigo); this.#db.prepare("DELETE FROM posts WHERE codigo = ?").run(codigo); });
+  }
+
+  #enTransaccion(f: () => void) {
+    this.#db.exec("BEGIN IMMEDIATE");
+    try { f(); this.#db.exec("COMMIT"); } catch (e) { this.#db.exec("ROLLBACK"); throw e; }
+  }
 
   tieneEdiciones(codigo: string): boolean {
     return !!this.#db.prepare("SELECT 1 FROM recetas WHERE post = ? AND editada IS NOT NULL").get(codigo);
@@ -83,20 +98,61 @@ export class Almacen {
 
   /** Reemplaza las recetas de un post. Se niega si alguna tiene cambios hechos a mano. */
   guardarRecetas(codigo: string, recetas: Receta[], modelo: string | null = null) {
-    this.#db.exec("BEGIN IMMEDIATE");
-    try {
+    this.#enTransaccion(() => {
       if (this.tieneEdiciones(codigo)) throw new Error("Este post tiene recetas editadas a mano y no se reprocesa.");
+      this.#anotarTitulos(codigo);
+      const antes = (this.#db.prepare("SELECT id, json_extract(original, '$.titulo') titulo FROM recetas WHERE post = ? ORDER BY id").all(codigo) as Fila[]);
+      const veces = this.#db.prepare("SELECT id, receta, titulo FROM cocinadas WHERE post = ?").all(codigo) as Fila[];
       this.#db.prepare("DELETE FROM recetas WHERE post = ?").run(codigo);
       const s = this.#db.prepare("INSERT INTO recetas (post, original, modelo) VALUES (?, ?, ?)");
-      for (const r of recetas) s.run(codigo, JSON.stringify(r), modelo);
-      this.#db.exec("COMMIT");
-    } catch (e) { this.#db.exec("ROLLBACK"); throw e; }
+      const nuevas = recetas.map((r) => ({ id: s.run(codigo, JSON.stringify(r), modelo).lastInsertRowid, titulo: r.titulo }));
+      this.#reubicar(veces, antes, nuevas);
+    });
+  }
+
+  /** Copia en lo cocinado el título que hoy tienen las recetas del post, para no perderlo cuando se borren. */
+  #anotarTitulos(codigo: string) {
+    this.#db.prepare(`UPDATE cocinadas SET titulo = (SELECT json_extract(coalesce(r.editada, r.original), '$.titulo') FROM recetas r WHERE r.id = receta)
+      WHERE receta IN (SELECT id FROM recetas WHERE post = ?)`).run(codigo);
+  }
+
+  /**
+   * Al volver a generar, las recetas cambian de `id`. Lo cocinado pasa a la receta del mismo título; si la IA le cambió el nombre,
+   * a la que quedó en su lugar. Si no se sabe cuál es, queda sin receta: es mejor que sumarlo a otra.
+   */
+  #reubicar(veces: Fila[], antes: Fila[], nuevas: { id: number | bigint; titulo: string }[]) {
+    const clave = (t: string) => sinTildes(t).trim();
+    const conocidos = new Set(antes.map((r) => clave(r.titulo)));
+    const s = this.#db.prepare("UPDATE cocinadas SET receta = ? WHERE id = ?");
+    for (const v of veces) {
+      const enSuLugar = antes.length === nuevas.length ? nuevas[antes.findIndex((r) => r.id === v.receta)] : undefined;
+      const destino = nuevas.find((r) => clave(r.titulo) === clave(v.titulo)) ?? (enSuLugar && !conocidos.has(clave(enSuLugar.titulo)) ? enSuLugar : undefined);
+      if (destino) s.run(destino.id, v.id);
+    }
   }
 
   receta(id: number): RecetaGuardada | null {
     const f = this.#db.prepare("SELECT * FROM recetas WHERE id = ?").get(id) as Fila | undefined;
     return f ? { id: f.id, editada: f.editada != null, datos: JSON.parse(f.editada ?? f.original), post: this.post(f.post)!, modelo: f.modelo,
-      evaluacion: this.#evaluacion(f.id), tableros: this.#tablerosDe(f.post) } : null;
+      evaluacion: this.#evaluacion(f.id), tableros: this.#tablerosDe(f.post), cocinadas: this.#cocinadasDe(f.id) } : null;
+  }
+
+  #cocinadasDe(receta: number): Cocinada[] {
+    return this.#db.prepare("SELECT id, fecha, porciones, nota FROM cocinadas WHERE receta = ? ORDER BY fecha DESC, id DESC").all(receta) as unknown as Cocinada[];
+  }
+
+  /** Anota que se cocinó. Devuelve false si la receta no existe. */
+  marcarCocinada(receta: number, c: DatosCocinada): boolean {
+    return this.#db.prepare(`INSERT INTO cocinadas (receta, post, titulo, fecha, porciones, nota)
+      SELECT id, post, json_extract(coalesce(editada, original), '$.titulo'), ?, ?, ? FROM recetas WHERE id = ?`).run(c.fecha, c.porciones, c.nota, receta).changes === 1;
+  }
+
+  /** Devuelven false si esa vez no existe o es de otra receta. */
+  corregirCocinada(receta: number, id: number, c: DatosCocinada): boolean {
+    return this.#db.prepare("UPDATE cocinadas SET fecha = ?, porciones = ?, nota = ? WHERE id = ? AND receta = ?").run(c.fecha, c.porciones, c.nota, id, receta).changes === 1;
+  }
+  borrarCocinada(receta: number, id: number): boolean {
+    return this.#db.prepare("DELETE FROM cocinadas WHERE id = ? AND receta = ?").run(id, receta).changes === 1;
   }
 
   #evaluacion(id: number): Evaluacion {
