@@ -202,8 +202,19 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 .relojes button { min-height: 40px; padding: 4px 14px 4px 10px; gap: 6px; }
 .relojes button .icono { width: 18px; height: 18px; }
 .relojes b { font-variant-numeric: tabular-nums; }
-.cocina .relojes .listo { background: var(--accion); color: var(--sobre-accion); animation: late 1s ease-in-out infinite; }
-@keyframes late { 50% { scale: 1.06; } }
+/* Un temporizador que terminó es lo más visible de la pantalla: barra ancha, en el color de la acción principal. */
+.listos { flex: 0 0 100%; display: grid; gap: 2px; padding: 8px 8px 8px 16px; border-radius: var(--curva); background: var(--accion); color: var(--sobre-accion); animation: asoma .35s cubic-bezier(.2, .9, .3, 1); }
+@keyframes asoma { from { translate: 0 16px; opacity: 0; } }
+.listos li { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.listos p { flex: 1; min-width: 0; margin: 0; line-height: 1.2; }
+.listos b { display: block; font-size: 1.25rem; }
+.listos small { font-size: 1rem; }
+.listos li > .icono { width: 26px; height: 26px; animation: suena 1.2s ease-in-out infinite; }
+@keyframes suena { 0%, 50%, 100% { rotate: 0deg; } 10%, 30% { rotate: -16deg; } 20%, 40% { rotate: 16deg; } }
+.cocina .abajo .listos button { min-height: 48px; flex: none; background: var(--sobre-accion); color: var(--accion); }
+.cocina .abajo .listos .redondo { width: 48px; height: 48px; background: none; color: inherit; }
+@media (max-width: 359px) { .listos { padding-left: 14px; } .listos li > .icono { display: none; } .listos b { font-size: 1.1rem; } .cocina .abajo .listos button:not(.redondo) { padding-inline: 12px; } }
+.listos :focus-visible { outline-color: currentColor; outline-offset: -4px; }
 .poner-relojes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .poner-reloj .icono { width: 20px; height: 20px; }
 
@@ -249,7 +260,7 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 @media (hover: hover) {
   .mosaico a:hover .foto { filter: brightness(.88); }
   .tablero-mini:hover .tapa { filter: brightness(.9); }
-  button:hover:not(:disabled, .fuerte, .fichita[aria-pressed="true"], .tira button, .ver-video, .arriba button), .boton:hover:not(.fuerte) { background: color-mix(in srgb, var(--gris) 80%, var(--tinta) 8%); }
+  button:hover:not(:disabled, .fuerte, .fichita[aria-pressed="true"], .tira button, .ver-video, .arriba button, .listos button), .boton:hover:not(.fuerte) { background: color-mix(in srgb, var(--gris) 80%, var(--tinta) 8%); }
   .fuerte:hover { background: color-mix(in srgb, var(--accion) 85%, var(--fondo)); }
   .tira button:hover .play { background: var(--accion); color: var(--sobre-accion); }
 }

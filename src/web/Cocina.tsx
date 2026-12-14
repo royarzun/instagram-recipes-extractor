@@ -78,6 +78,7 @@ export function Cocina({ receta, factor, fuentes, archivo, salir }: { receta: Re
   salirRef.current = salir;
   const corriendo = relojes.lista.some((t) => !t.avisado);
   useEffect(() => (corriendo ? cuidarSalida("Hay temporizadores corriendo y se pierden al salir. ¿Salir igual?") : undefined), [corriendo]);
+  const andando = relojes.lista.filter((t) => t.fin > relojes.ahora), terminados = relojes.lista.filter((t) => t.fin <= relojes.ahora);
   const total = receta.pasos.length;
   const paso = receta.pasos[n]!;
   const tiempos = tiemposEn(paso.texto);
@@ -108,12 +109,11 @@ export function Cocina({ receta, factor, fuentes, archivo, salir }: { receta: Re
       }}>{fuente ? <Clip key={fuente} fuente={fuente} clip={paso.clip} poster={foto} /> : <Foto key={foto} src={foto} perezosa={false} />}</div>}
       <div className="arriba">
         <div><button className="redondo" aria-label="Volver a la receta" onClick={salir}><Icono de="volver" /></button><span className="cuenta">Paso {n + 1} de {total}</span></div>
-        {!!relojes.lista.length && <ul className="relojes" aria-label="Temporizadores">{relojes.lista.map((t) => {
-          const listo = t.fin <= relojes.ahora;
-          return <li key={t.id}><button className={listo ? "fuerte listo" : ""} onClick={() => relojes.quitar(t.id)}
-            aria-label={listo ? `Temporizador del paso ${t.paso + 1} terminado. Tocar para cerrar` : `Temporizador del paso ${t.paso + 1}, quedan ${reloj((t.fin - relojes.ahora) / 1000)}. Tocar para cancelar`}>
-            <Icono de="reloj" /><span>Paso {t.paso + 1}</span><b>{listo ? "¡Listo!" : reloj((t.fin - relojes.ahora) / 1000)}</b></button></li>;
-        })}</ul>}
+        {!!andando.length && <ul className="relojes" aria-label="Temporizadores">{andando.map((t) => (
+          <li key={t.id}><button onClick={() => relojes.quitar(t.id)}
+            aria-label={`Temporizador del paso ${t.paso + 1}, quedan ${reloj((t.fin - relojes.ahora) / 1000)}. Tocar para cancelar`}>
+            <Icono de="reloj" /><span>Paso {t.paso + 1}</span><b>{reloj((t.fin - relojes.ahora) / 1000)}</b></button></li>
+        ))}</ul>}
       </div>
       <div className="instruccion" key={n}>
         <p className="grande" aria-live="polite">{paso.texto}</p>
@@ -127,6 +127,11 @@ export function Cocina({ receta, factor, fuentes, archivo, salir }: { receta: Re
         {!encendida && n === 0 && <p className="nota">La pantalla puede apagarse sola: este navegador no permite evitarlo aquí.</p>}
       </div>
       <div className="abajo">
+        {!!terminados.length && <ul className="listos" aria-label="Temporizadores terminados">{terminados.map((t) => (
+          <li key={t.id}><Icono de="reloj" /><p role="alert"><b>Paso {t.paso + 1}: ¡listo!</b> <small>{textoDuracion(t.segundos)}</small></p>
+            {t.paso !== n && <button onClick={() => setN(t.paso)}>Ver paso</button>}
+            <button className="redondo" aria-label={`Cerrar el aviso del paso ${t.paso + 1}`} onClick={() => relojes.quitar(t.id)}><Icono de="cerrar" /></button></li>
+        ))}</ul>}
         <div className="avance" aria-hidden="true">{receta.pasos.map((_, i) => <i key={i} className={i <= n ? "hecho" : ""} />)}</div>
         <button className="redondo" aria-label="Anterior" disabled={n === 0} onClick={() => mover(-1)}><Icono de="volver" /></button>
         {n < total - 1 ? <button className="fuerte" onClick={() => mover(1)}>Siguiente<Icono de="seguir" /></button> : <button className="fuerte" onClick={salir}>Terminar</button>}</div>

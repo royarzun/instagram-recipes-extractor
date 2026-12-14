@@ -105,7 +105,7 @@ Se calculan en el navegador a partir de la lista de `Resumen`, con una función 
 | `Ficha.tsx` | Foto con bordes redondeados y margen. Fila de acciones: editar y compartir a la izquierda, «Guardar» a la derecha. Línea «en Cenas rápidas, Picante» si el post está en tableros. «Cocinar» fijo abajo. Ingredientes, pasos y «¿Salió bien?» se quedan en su lugar |
 | `Agregar.tsx` | Chips «Guardar en (opcional)» con «+ Nuevo» al final, en el formulario de enlaces y en la subida a mano |
 | `Ajustes.tsx`, `Editor.tsx`, `Evaluar.tsx` | Solo cambia el estilo |
-| `Cocina.tsx` | Mismo marco que la ficha: clip con margen y bordes redondeados, flecha «Volver» en la misma esquina y «Paso 2 de 14» donde va «Ver video». El avance va sobre los botones. En los pasos sin video, el texto va centrado sobre el fondo de la app. Respeta el modo claro y el oscuro |
+| `Cocina.tsx` | Mismo marco que la ficha: clip con margen y bordes redondeados, flecha «Volver» en la misma esquina y «Paso 2 de 14» donde va «Ver video». El avance va sobre los botones. En los pasos sin video, el texto va centrado sobre el fondo de la app. Respeta el modo claro y el oscuro. Un temporizador que termina se avisa en una barra ancha sobre los botones, con los colores de la acción principal, «Ver paso» y cerrar |
 | `main.tsx` | Rutas nuevas. La pestaña «Recetas» pasa a llamarse «Inicio» |
 
 ### Componentes nuevos
