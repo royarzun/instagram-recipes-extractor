@@ -147,6 +147,31 @@ El LLM y el modelo se eligen en **Ajustes**. Gemini y Claude ya traen uno sugeri
 > Las conexiones por API key todavía no se han probado con una clave real. Si una falla, abre un
 > [issue](https://github.com/royarzun/instagram-recipes-extractor/issues) con el mensaje de error, sin incluir tu clave.
 
+### Ollama en tu equipo
+
+Sirve para probar gratis y sin que nada salga de tu equipo. Los modelos que caben en un computador personal arman recetas
+bastante peores que los grandes, así que para el uso diario conviene una API key.
+
+1. Instala [Ollama](https://ollama.com) y baja un modelo de visión. Elige uno *instruct*, que no gasta tiempo «pensando»:
+
+   ```sh
+   ollama pull qwen2.5vl:7b
+   ```
+
+2. Arranca Ollama con más contexto que el de fábrica, porque cada receta lleva varias imágenes grandes:
+
+   ```sh
+   OLLAMA_CONTEXT_LENGTH=32768 OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 ollama serve
+   ```
+
+3. Agrega `OLLAMA_URL=http://localhost:11434` a `.env` (con Docker, `http://host.docker.internal:11434`), reinicia y elige el
+   modelo en **Ajustes**.
+
+Medido con `qwen2.5vl:7b` en un Mac M1 Max de 32 GB, sobre 13 posts que ya había armado un modelo grande: unos 2,5 minutos por
+post; 8 de 13 con una receta válida (los demás se repiten sin terminar), y en esos encontró el 59 % de los ingredientes y marcó
+todos como estimados, así que la mayoría queda «incompleta». Para medir otro modelo, usa `scripts/comparar.ts` (ver
+[Desarrollo](#desarrollo)).
+
 ## Cómo funciona
 
 ```mermaid
@@ -214,7 +239,7 @@ npm install && npm start        # sin Docker
 | «Falta instalar "uvx"», «"uv"» o «"ffmpeg"» | Instala los requisitos de [Sin Docker](#sin-docker) y vuelve a abrir la terminal |
 | «No hay ningún LLM configurado» | Agrega una API key a `.env` y reinicia |
 | «No respetó el formato de receta» | Elige otro modelo en **Ajustes**. Debe aceptar imágenes |
-| Con Ollama, la respuesta sale mal o cortada | Sube el contexto del modelo: un video de un minuto son unas siete imágenes grandes |
+| Con Ollama, la respuesta sale mal, cortada o «se repitió sin terminar» | Arranca Ollama con más contexto, como en [Ollama en tu equipo](#ollama-en-tu-equipo), o prueba otro modelo |
 | La pantalla del teléfono se apaga al cocinar | Entra por HTTPS, por ejemplo con [Tailscale](#en-el-celular) |
 | Docker avisa «abierta a la red y sin contraseña» | Es normal: lo dice desde dentro del contenedor. Solo se abre a tu red si cambias `RECETAS_HOST` |
 
