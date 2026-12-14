@@ -8,6 +8,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { DatosCocinada } from "../comun/cocinadas.ts";
+import { CambioCompra } from "../comun/compras.ts";
 import { sePuedeCalcular } from "../comun/nutricion.ts";
 import { CambioEvaluacion, META, Receta } from "../comun/receta.ts";
 import { NombreRepetido, type Almacen } from "./almacen.ts";
@@ -131,6 +132,19 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
     try { await cola.calcularNutricion(id); } catch (e) { throw falla(502, e instanceof Error ? e.message : String(e)); }
     return c.json(receta(c));
   });
+
+  app.put("/api/recetas/:id/compra", async (c) => {
+    const { id } = receta(c);
+    almacen.cambiarCompra(id, CambioCompra.parse(await c.req.json()));
+    return c.json(almacen.receta(id));
+  });
+  app.get("/api/compras", (c) => c.json(almacen.compras()));
+  app.put("/api/compras", async (c) => {
+    const { clave, comprado } = z.object({ clave: z.string().max(300), comprado: z.boolean() }).parse(await c.req.json());
+    almacen.comprar(clave, comprado);
+    return c.json(almacen.compras());
+  });
+  app.delete("/api/compras", (c) => { almacen.vaciarCompras(); return c.json(almacen.compras()); });
 
   app.get("/api/cocinadas", (c) => c.json(almacen.cocinadas()));
   const cocinada = async (c: { req: { json(): Promise<unknown> } }) => {

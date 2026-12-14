@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import type { Cocinada, DatosCocinada, VezCocinada } from "../comun/cocinadas.ts";
+import { cambiarCompra, comprar, type CambioCompra, type Compra, type RecetaEnLista } from "../comun/compras.ts";
 import { nombreFoto, portadaDe } from "../comun/foto.ts";
 import { firmaDe, type Nutricion } from "../comun/nutricion.ts";
 import { Receta, type Calidad, type CambioEvaluacion, type Evaluacion, type Post, type RecetaGuardada, type Resumen } from "../comun/receta.ts";
@@ -48,7 +49,11 @@ export class Almacen {
         id INTEGER PRIMARY KEY AUTOINCREMENT, receta INTEGER REFERENCES recetas(id) ON DELETE SET NULL, post TEXT NOT NULL, titulo TEXT NOT NULL,
         fecha TEXT NOT NULL, porciones REAL, nota TEXT, creado TEXT NOT NULL DEFAULT (datetime('now')));
       CREATE INDEX IF NOT EXISTS cocinadas_receta ON cocinadas(receta);
-      CREATE INDEX IF NOT EXISTS cocinadas_post ON cocinadas(post);`);
+      CREATE INDEX IF NOT EXISTS cocinadas_post ON cocinadas(post);
+      -- «lista» es el lugar que ocupa en la lista de compra, o NULL si no está.
+      CREATE TABLE IF NOT EXISTS compras (
+        receta INTEGER PRIMARY KEY REFERENCES recetas(id) ON DELETE CASCADE, lista INTEGER, porciones REAL, marcas TEXT NOT NULL DEFAULT '{}',
+        actualizado TEXT NOT NULL DEFAULT (datetime('now')));`);
     // Bibliotecas creadas antes de registrar el modelo.
     if (!this.#db.prepare("SELECT 1 FROM pragma_table_info('recetas') WHERE name = 'modelo'").get()) this.#db.exec("ALTER TABLE recetas ADD COLUMN modelo TEXT");
     if (!this.#db.prepare("SELECT 1 FROM pragma_table_info('recetas') WHERE name = 'nutricion'").get()) this.#db.exec("ALTER TABLE recetas ADD COLUMN nutricion TEXT");
@@ -110,10 +115,14 @@ export class Almacen {
       this.#anotarTitulos(codigo);
       const antes = (this.#db.prepare("SELECT id, json_extract(original, '$.titulo') titulo FROM recetas WHERE post = ? ORDER BY id").all(codigo) as Fila[]);
       const veces = this.#db.prepare("SELECT id, receta, titulo FROM cocinadas WHERE post = ?").all(codigo) as Fila[];
+      const compras = this.#db.prepare("SELECT c.* FROM compras c JOIN recetas r ON r.id = c.receta WHERE r.post = ?").all(codigo) as Fila[];
       this.#db.prepare("DELETE FROM recetas WHERE post = ?").run(codigo);
       const s = this.#db.prepare("INSERT INTO recetas (post, original, modelo) VALUES (?, ?, ?)");
       const nuevas = recetas.map((r) => ({ id: s.run(codigo, JSON.stringify(r), modelo).lastInsertRowid, titulo: r.titulo }));
-      this.#reubicar(veces, antes, nuevas);
+      const mover = this.#db.prepare("UPDATE cocinadas SET receta = ? WHERE id = ?");
+      for (const v of veces) { const d = this.#destino(v.receta, v.titulo, antes, nuevas); if (d) mover.run(d, v.id); }
+      const copiar = this.#db.prepare("INSERT INTO compras (receta, lista, porciones, marcas, actualizado) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING");
+      for (const c of compras) { const d = this.#destino(c.receta, antes.find((r) => r.id === c.receta)!.titulo, antes, nuevas); if (d) copiar.run(d, c.lista, c.porciones, c.marcas, c.actualizado); }
     });
   }
 
@@ -124,18 +133,14 @@ export class Almacen {
   }
 
   /**
-   * Al volver a generar, las recetas cambian de `id`. Lo cocinado pasa a la receta del mismo título; si la IA le cambió el nombre,
-   * a la que quedó en su lugar. Si no se sabe cuál es, queda sin receta: es mejor que sumarlo a otra.
+   * Al volver a generar, las recetas cambian de `id`. Lo cocinado y lo comprado pasan a la receta del mismo título; si la IA le cambió
+   * el nombre, a la que quedó en su lugar. Si no se sabe cuál es, queda sin receta: es mejor que sumarlo a otra.
    */
-  #reubicar(veces: Fila[], antes: Fila[], nuevas: { id: number | bigint; titulo: string }[]) {
+  #destino(receta: number | null, titulo: string, antes: Fila[], nuevas: { id: number | bigint; titulo: string }[]): number | bigint | undefined {
     const clave = (t: string) => sinTildes(t).trim();
     const conocidos = new Set(antes.map((r) => clave(r.titulo)));
-    const s = this.#db.prepare("UPDATE cocinadas SET receta = ? WHERE id = ?");
-    for (const v of veces) {
-      const enSuLugar = antes.length === nuevas.length ? nuevas[antes.findIndex((r) => r.id === v.receta)] : undefined;
-      const destino = nuevas.find((r) => clave(r.titulo) === clave(v.titulo)) ?? (enSuLugar && !conocidos.has(clave(enSuLugar.titulo)) ? enSuLugar : undefined);
-      if (destino) s.run(destino.id, v.id);
-    }
+    const enSuLugar = antes.length === nuevas.length ? nuevas[antes.findIndex((r) => r.id === receta)] : undefined;
+    return (nuevas.find((r) => clave(r.titulo) === clave(titulo)) ?? (enSuLugar && !conocidos.has(clave(enSuLugar.titulo)) ? enSuLugar : undefined))?.id;
   }
 
   receta(id: number): RecetaGuardada | null {
@@ -144,7 +149,7 @@ export class Almacen {
     const datos: Receta = JSON.parse(f.editada ?? f.original);
     const { firma, ...nutricion } = JSON.parse(f.nutricion ?? "{}") as Nutricion & { firma?: string };
     return { id: f.id, editada: f.editada != null, datos, post: this.post(f.post)!, modelo: f.modelo, evaluacion: this.#evaluacion(f.id),
-      tableros: this.#tablerosDe(f.post), cocinadas: this.#cocinadasDe(f.id), nutricion: firma === firmaDe(datos.ingredientes) ? nutricion : null };
+      tableros: this.#tablerosDe(f.post), cocinadas: this.#cocinadasDe(f.id), nutricion: firma === firmaDe(datos.ingredientes) ? nutricion : null, compra: this.#compra(f.id) };
   }
 
   /** `calculada` es la receta con que se hizo el cálculo: si mientras tanto la editaron, no se muestra. */
@@ -167,8 +172,38 @@ export class Almacen {
     });
   }
 
-  /** Anota que se cocinó. Devuelve false si la receta no existe. */
+  #compra(receta: number): Compra {
+    const f = this.#db.prepare("SELECT lista, porciones, marcas FROM compras WHERE receta = ?").get(receta) as Fila | undefined;
+    return { enLista: !!f?.lista, porciones: f?.porciones ?? null, marcas: f ? JSON.parse(f.marcas) : {} };
+  }
+  #guardarCompra(receta: number, c: Compra) {
+    this.#db.prepare(`INSERT INTO compras (receta, lista, porciones, marcas) VALUES (?, iif(?, (SELECT coalesce(max(lista), 0) + 1 FROM compras), NULL), ?, ?) ON CONFLICT (receta) DO UPDATE
+      SET lista = iif(excluded.lista IS NULL, NULL, coalesce(lista, excluded.lista)), porciones = excluded.porciones, marcas = excluded.marcas, actualizado = datetime('now')`)
+      .run(receta, Number(c.enLista), c.porciones, JSON.stringify(c.marcas));
+  }
+  cambiarCompra(receta: number, cambio: CambioCompra) { this.#guardarCompra(receta, cambiarCompra(this.#compra(receta), cambio)); }
+
+  /** Las recetas de la lista de compra, en el orden en que se sumaron. */
+  compras(): RecetaEnLista[] {
+    return (this.#db.prepare(`SELECT r.id, coalesce(r.editada, r.original) datos, p.codigo, p.miniatura FROM compras c
+      JOIN recetas r ON r.id = c.receta JOIN posts p ON p.codigo = r.post WHERE c.lista IS NOT NULL ORDER BY c.lista`).all() as Fila[]).map((f) => {
+      const d: Receta = JSON.parse(f.datos);
+      return { id: f.id, titulo: d.titulo, miniatura: miniaturaDe(f.codigo, f.miniatura, d), base: d.porciones.valor, ingredientes: d.ingredientes, compra: this.#compra(f.id) };
+    });
+  }
+  comprar(clave: string, comprado: boolean) {
+    const antes = this.compras();
+    this.#enTransaccion(() => comprar(antes, clave, comprado).forEach((r, n) => { if (r !== antes[n]) this.#guardarCompra(r.id, r.compra); }));
+  }
+  /** Lo marcado no se pierde: cada receta sigue sabiendo qué tiene. */
+  vaciarCompras() { this.#enTransaccion(() => { for (const r of this.compras()) this.cambiarCompra(r.id, { enLista: false }); }); }
+
+  /**
+   * Anota que se cocinó. Devuelve false si la receta no existe. Al cocinarla se gastó lo que había, así que sus marcas se borran y sale
+   * de la lista; salvo que la fecha sea anterior a las marcas, porque entonces son para la próxima vez. El día de margen es por la zona horaria.
+   */
   marcarCocinada(receta: number, c: DatosCocinada): boolean {
+    this.#db.prepare("DELETE FROM compras WHERE receta = ? AND ? >= date(actualizado, '-1 day')").run(receta, c.fecha);
     return this.#db.prepare(`INSERT INTO cocinadas (receta, post, titulo, fecha, porciones, nota)
       SELECT id, post, json_extract(coalesce(editada, original), '$.titulo'), ?, ?, ? FROM recetas WHERE id = ?`).run(c.fecha, c.porciones, c.nota, receta).changes === 1;
   }

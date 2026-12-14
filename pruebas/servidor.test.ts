@@ -5,7 +5,8 @@ import os from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import { after, test } from "node:test";
-import type { VezCocinada } from "../src/comun/cocinadas.ts";
+import { diaLocal, type VezCocinada } from "../src/comun/cocinadas.ts";
+import { claveDe, type RecetaEnLista } from "../src/comun/compras.ts";
 import type { Nutricion } from "../src/comun/nutricion.ts";
 import type { RecetaGuardada } from "../src/comun/receta.ts";
 import { Almacen, NombreRepetido } from "../src/servidor/almacen.ts";
@@ -455,4 +456,50 @@ test("la subida a mano también acepta tableros", async () => {
   const codigo = almacen.posts()[0]!.codigo;
   almacen.guardarRecetas(codigo, [normalizar(recetaIA(), [])]);
   assert.deepEqual(almacen.resumenes()[0]!.tableros, [t.id]);
+});
+
+test("compras: marcar lo que se tiene, sumar a la lista, comprar y vaciar", async () => {
+  const { almacen, pedir } = montar(proveedorFalso({}).proveedor);
+  for (const [codigo, titulo] of [[AAA, "Tortilla"], [BBB, "Sopa"]] as const) { almacen.agregarPost({ codigo, url: null, conVideo: false }); almacen.guardarRecetas(codigo, [normalizar(recetaIA({ titulo }), [])]); }
+  const [huevo, queso] = ["huevo", "queso"].map(claveDe) as [string, string];
+  const cambiar = async (id: number, c: unknown) => ((await (await pedir(`/api/recetas/${id}/compra`, "PUT", c)).json()) as RecetaGuardada).compra;
+  const lista = async (metodo = "GET", cuerpo?: unknown) => ((await (await pedir("/api/compras", metodo, cuerpo)).json()) as RecetaEnLista[]).map((r) => [r.titulo, r.compra.marcas]);
+
+  assert.deepEqual(almacen.receta(1)!.compra, { enLista: false, porciones: null, marcas: {} });
+  assert.deepEqual(await cambiar(1, { marcas: { [huevo]: "tengo" } }), { enLista: false, porciones: null, marcas: { [huevo]: "tengo" } });
+  assert.deepEqual(await lista(), [], "marcar no la suma a la lista");
+  await cambiar(2, { enLista: true, porciones: 4 });
+  await cambiar(1, { enLista: true, porciones: 2 });
+  await cambiar(2, { porciones: 6 });
+  assert.deepEqual(await lista(), [["Sopa", {}], ["Tortilla", { [huevo]: "tengo" }]], "en el orden en que se sumaron");
+
+  assert.deepEqual(await lista("PUT", { clave: huevo, comprado: true }), [["Sopa", { [huevo]: "comprado" }], ["Tortilla", { [huevo]: "tengo" }]]);
+  assert.deepEqual(await lista("PUT", { clave: queso, comprado: true }), [["Sopa", { [huevo]: "comprado", [queso]: "comprado" }], ["Tortilla", { [huevo]: "tengo", [queso]: "comprado" }]]);
+  assert.deepEqual(await lista("DELETE"), []);
+  assert.deepEqual(almacen.receta(2)!.compra, { enLista: false, porciones: 6, marcas: { [huevo]: "tengo", [queso]: "tengo" } }, "la receta recuerda lo comprado");
+
+  assert.equal((await pedir("/api/recetas/99/compra", "PUT", {})).status, 404);
+  assert.equal((await pedir("/api/recetas/1/compra", "PUT", { marcas: { x: "comprado" } })).status, 400);
+  assert.equal((await pedir("/api/recetas/1/compra", "PUT", { porciones: 0 })).status, 400);
+});
+
+test("compras: cocinarla gasta lo que había, y volver a generar no pierde la lista", () => {
+  const a = new Almacen(":memory:");
+  a.agregarPost({ codigo: AAA, url: null, conVideo: false });
+  a.guardarRecetas(AAA, [normalizar(recetaIA(), []), normalizar(recetaIA({ titulo: "Sopa" }), [])]);
+  const c = { enLista: true, porciones: 4, marcas: { huevo: "tengo" as const } };
+  a.cambiarCompra(2, c);
+  a.guardarRecetas(AAA, [normalizar(recetaIA({ titulo: "Sopa" }), []), normalizar(recetaIA(), [])]);
+  const [sopa, tortilla] = a.idsDe(AAA) as [number, number];
+  assert.deepEqual(a.receta(sopa)!.compra, c);
+  assert.equal(a.receta(tortilla)!.compra.enLista, false);
+
+  a.marcarCocinada(sopa, { fecha: "2020-01-01", porciones: 2, nota: null });
+  assert.deepEqual(a.receta(sopa)!.compra, c, "anotar una vez antigua no borra lo comprado para la próxima");
+  a.marcarCocinada(sopa, { fecha: diaLocal(), porciones: 2, nota: null });
+  assert.deepEqual(a.receta(sopa)!.compra, { enLista: false, porciones: null, marcas: {} });
+  a.cambiarCompra(sopa, c);
+  a.borrarPost(AAA);
+  assert.deepEqual(a.compras(), []);
+  a.cerrar();
 });

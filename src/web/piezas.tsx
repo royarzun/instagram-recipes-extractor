@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 const TRAZOS = {
   recetas: "M4 5.5h6a2 2 0 0 1 2 2V20a2 2 0 0 0-2-1.5H4zM20 5.5h-6a2 2 0 0 0-2 2V20a2 2 0 0 1 2-1.5h6z",
   agregar: "M12 5v14M5 12h14",
+  compras: "M3 4.5h2.5l2.3 11h9.7l2-8H6.2M9 20h.01M16.5 20h.01",
   ajustes: "M4 8h9M19 8h1M4 16h1M11 16h9M16 5.5v5M8 13.5v5",
   volver: "M15 5l-7 7 7 7",
   seguir: "M9 5l7 7-7 7",
@@ -23,6 +24,9 @@ export const Icono = ({ de }: { de: keyof typeof TRAZOS }) => (
 );
 
 export const Play = () => <svg className="play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg>;
+
+/** Marca lo que no venía en el post. */
+export const Estimado = () => <span title="No aparece en el post: lo calculó la IA" aria-label="estimado:" role="img">≈ </span>;
 
 /** Una foto que, si falta, deja ver el fondo en vez de un ícono roto. */
 export const Foto = ({ src, alt = "", className = "", perezosa = true }: { src: string | null | undefined; alt?: string; className?: string; perezosa?: boolean }) =>

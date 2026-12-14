@@ -1,27 +1,29 @@
 import { useState } from "react";
 import { mitadDe, nombreFoto, portadaDe } from "../comun/foto.ts";
+import { cambiarCompra, claveDe, type CambioCompra } from "../comun/compras.ts";
 import { agrupar, textoCantidad } from "../comun/porciones.ts";
 import { leerRutaReceta, rutaCocinar, type RutaReceta } from "../comun/rutaCocinar.ts";
 import type { Ingrediente, RecetaGuardada, Resumen } from "../comun/receta.ts";
 import type { TableroPropio } from "../comun/tableros.ts";
-import { api, enCache, mensajeDe, useApi } from "./api.ts";
+import { api, enCache, mensajeDe, useAlTiro, useApi } from "./api.ts";
 import { Clip } from "./Clip.tsx";
 import { Cocina } from "./Cocina.tsx";
 import { AnotarCocinada, Cocinadas, type Anotando } from "./Cocinadas.tsx";
+import { CuantoFalta, FaltaComprar, IngredienteMarcable } from "./Compras.tsx";
 import { Editor } from "./Editor.tsx";
 import { Evaluar } from "./Evaluar.tsx";
 import { enlaceTablero } from "./FilaTableros.tsx";
 import { GuardarEn } from "./GuardarEn.tsx";
 import { precisarRuta, puedeSalir, rutaActual, rutaPrevia, volverA } from "./navegacion.ts";
 import { Nutricional } from "./Nutricional.tsx";
-import { Foto, Icono, Play } from "./piezas.tsx";
+import { Estimado, Foto, Icono, Play } from "./piezas.tsx";
 import { guardarProgreso, olvidarProgreso, progresoDe } from "./progreso.ts";
 
 /** Una fila de ingrediente: la cantidad en su columna, y "≈" si la calculó la IA. */
 export function FilaIngrediente({ i, factor }: { i: Ingrediente; factor: number }) {
   const cantidad = textoCantidad(i, factor);
   return (
-    <li className={cantidad ? "" : "sin-cantidad"}><b>{i.estimado && <span title="No aparece en el post: lo calculó la IA" aria-label="estimado:" role="img">≈ </span>}{cantidad}</b>
+    <li className={cantidad ? "" : "sin-cantidad"}><b>{i.estimado && <Estimado />}{cantidad}</b>
       <span>{i.nombre}{i.nota && <small>{i.nota}</small>}</span></li>
   );
 }
@@ -30,13 +32,14 @@ export function FilaIngrediente({ i, factor }: { i: Ingrediente; factor: number 
 const Volver = () => (
   <a className="redondo" href="#/" aria-label="Volver" onClick={(e) => {
     const previa = rutaPrevia();
-    if (previa === "/" || previa === "/cocinadas" || previa?.startsWith("/tablero/")) { e.preventDefault(); history.back(); }
+    if (previa === "/" || previa === "/cocinadas" || previa === "/compras" || previa?.startsWith("/tablero/")) { e.preventDefault(); history.back(); }
   }}><Icono de="volver" /></a>
 );
 
 export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta }: RutaReceta) {
   const { datos: r, setDatos, error, recargar } = useApi<RecetaGuardada>(`/recetas/${id}`);
   // Si quedó a medio cocinar, la ficha parte con las mismas porciones.
+  const { error: errorCompra, alTiro } = useAlTiro(r, setDatos);
   const [porciones, setPorciones] = useState(() => (cocinando ? porcionesRuta : progresoDe(id)?.porciones ?? null));
   // Al llegar a cocinar con «adelante», mandan las porciones de la ruta.
   if (cocinando && porciones !== porcionesRuta) setPorciones(porcionesRuta);
@@ -76,6 +79,7 @@ export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta 
   };
   const procesar = (conVideo: boolean) => hacer("Se volverá a generar la receta, y el resultado puede cambiar. ¿Continuar?",
     () => api(`/posts/${post.codigo}/procesar`, "POST", { conVideo }), () => { location.hash = "/agregar"; });
+  const cambiar = (c: CambioCompra) => void alTiro((x) => ({ ...x, compra: cambiarCompra(x.compra, c) }), () => api<RecetaGuardada>(`/recetas/${id}/compra`, "PUT", c));
   const estimados = d.ingredientes.some((i) => i.estimado) || (d.porciones.valor && d.porciones.estimado) || (d.minutos.valor && d.minutos.estimado);
 
   const pendiente = progresoDe(id)?.paso ?? 1;
@@ -119,11 +123,15 @@ export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta 
             {actual && <div className="porciones"><button aria-label="Una porción menos" disabled={actual <= 1} onClick={() => setPorciones(actual - 1)}>−</button>
               <span aria-live="polite"><b>{actual}</b> {actual === 1 ? "porción" : "porciones"}</span>
               <button aria-label="Una porción más" onClick={() => setPorciones(actual + 1)}>+</button></div>}</div>
+          {d.clase !== "no_receta" && <CuantoFalta receta={r} cambiar={cambiar} />}
           {agrupar(d.ingredientes).map(({ grupo, items }, n, todos) => (
             <div key={n} className="grupo">{(grupo || todos.length > 1) && <h3>{grupo ?? "Otros"}</h3>}
-              <ul className="cantidades">{items.map((i, k) => <FilaIngrediente key={k} i={i} factor={factor} />)}</ul></div>
+              <ul className={`cantidades ${d.clase === "no_receta" ? "" : "marcables"}`}>{items.map((i, k) => d.clase === "no_receta" ? <FilaIngrediente key={k} i={i} factor={factor} />
+                : <IngredienteMarcable key={k} i={i} factor={factor} tengo={!!r.compra.marcas[claveDe(i.nombre)]} marcar={(clave, tengo) => cambiar({ marcas: { [clave]: tengo ? "tengo" : null } })} />)}</ul></div>
           ))}
           {estimados && <p className="leyenda">≈ No aparece en el post: lo calculó la IA.{d.porciones.valor && d.porciones.estimado ? " Las porciones también." : ""}</p>}
+          {errorCompra && <p className="aviso" role="alert">{errorCompra}</p>}
+          {d.clase !== "no_receta" && <FaltaComprar receta={r} porciones={actual} cambiar={cambiar} />}
         </section>
         <Nutricional receta={r} cambiada={setDatos} />
       </div>
