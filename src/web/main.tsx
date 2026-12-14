@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Agregar } from "./Agregar.tsx";
 import { Ajustes } from "./Ajustes.tsx";
+import { Compras } from "./Compras.tsx";
 import { Ficha } from "./Ficha.tsx";
 import { Historial } from "./Historial.tsx";
 import { Inicio } from "./Inicio.tsx";
@@ -14,7 +15,7 @@ import "./estilo.css";
 
 /** Un enlace mal codificado (p. ej. %E0%A4%A) no debe tumbar la app: se usa tal cual. */
 const decodificar = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
-const PESTANAS = [["/", "Inicio", "recetas"], ["/agregar", "Agregar", "agregar"], ["/ajustes", "Ajustes", "ajustes"]] as const;
+const PESTANAS = [["/", "Inicio", "recetas"], ["/agregar", "Agregar", "agregar"], ["/compras", "Compras", "compras"], ["/ajustes", "Ajustes", "ajustes"]] as const;
 
 function App() {
   const [ruta, setRuta] = useState(rutaActual);
@@ -49,7 +50,7 @@ function App() {
   return (
     <div className="app">
       <main className="con-pestanas">{tablero ? <Tablero key={tablero} clave={decodificar(tablero)} />
-        : ruta === "/cocinadas" ? <Historial /> : ruta === "/agregar" ? <Agregar /> : ruta === "/ajustes" ? <Ajustes /> : <Inicio />}</main>
+        : ruta === "/cocinadas" ? <Historial /> : ruta === "/agregar" ? <Agregar /> : ruta === "/compras" ? <Compras /> : ruta === "/ajustes" ? <Ajustes /> : <Inicio />}</main>
       <nav className="pestanas">
         {PESTANAS.map(([a, texto, icono]) => <a key={a} href={"#" + a} aria-current={actual(a) ? "page" : undefined}><Icono de={icono} />{texto}</a>)}
       </nav>

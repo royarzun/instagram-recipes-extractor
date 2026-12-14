@@ -175,6 +175,29 @@ details.cocinadas { border-bottom: 1px solid var(--linea); }
 .cantidades .sin-cantidad { grid-template-columns: auto 1fr; gap: 0; }
 .cantidades b { font-weight: 700; }
 .cantidades small, .texto small { display: block; font-size: .85rem; color: var(--suave); margin-top: 2px; }
+/* Con casilla: toda la fila se puede tocar. Lo que ya se tiene se aclara, para que resalte lo que falta. */
+.marcables li { display: block; padding: 0; }
+.marcables li > * { display: grid; grid-template-columns: 22px minmax(6.6em, 30%) 1fr; gap: 10px; margin: 0; padding: 10px 0; min-height: 44px; align-items: start; font-weight: 400; }
+.marcables .sin-cantidad > * { grid-template-columns: 22px 1fr; }
+.marcables label { cursor: pointer; }
+.marcables input { margin: 0; }
+.marcables label:has(:checked) :is(b, .que) { color: var(--suave); }
+.compras .marcables label:has(:checked) :is(b, .nombre) { text-decoration: line-through; }
+.compras .marcables small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.cuanto-falta { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: 4px; color: var(--suave); }
+.cuanto-falta p { margin: 0; }
+.cuanto-falta b { color: var(--tinta); }
+.cuanto-falta button { color: var(--tinta); }
+.cuanto-falta .plano { margin-right: -8px; padding-inline: 8px; }
+.falta { margin-top: 16px; }
+.falta p { margin: 0 0 8px; }
+.para-recetas { margin-top: 36px; }
+.para-recetas ul { margin: 4px 0 16px; }
+.para-recetas li { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--linea); }
+.para-recetas a { flex: 1; min-width: 0; display: grid; grid-template-columns: 56px 1fr; gap: 14px; align-items: center; padding: 10px 0; text-decoration: none; line-height: 1.3; }
+.para-recetas .foto { width: 56px; height: 72px; border-radius: 12px; }
+.para-recetas b { display: block; font-weight: 600; }
+.para-recetas small { display: block; font-size: .875rem; color: var(--suave); }
 .nutricional { margin-top: 32px; }
 .nutricional .datos { flex-wrap: wrap; gap: 12px 24px; margin: 12px 0; }
 .nutricional details { border-bottom: 1px solid var(--linea); }

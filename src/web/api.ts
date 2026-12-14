@@ -1,17 +1,23 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { RecetaGuardada, Resumen } from "../comun/receta.ts";
 
 /** Lo último que respondió cada ruta, para mostrar algo al tiro mientras llega lo nuevo. */
 const cache = new Map<string, unknown>();
 export const enCache = <T,>(ruta: string) => (cache.get(ruta) as T | undefined) ?? null;
 
-/** Crear un tablero, guardar un post en tableros, anotar que se cocinó o calcular la nutrición no cambia el resto de las recetas: se parcha el caché en vez de vaciarlo, para que Inicio no vuelva a cargar. */
+/** Crear un tablero, guardar un post en tableros, anotar que se cocinó, calcular la nutrición o marcar lo comprado no cambia el resto de las recetas: se parcha el caché en vez de vaciarlo, para que Inicio no vuelva a cargar. */
 function parchar(ruta: string, metodo: string, cuerpo: unknown, datos: unknown) {
-  const deReceta = /^(\/recetas\/\d+)\/(?:cocinadas|nutricion)\b/.exec(ruta)?.[1];
+  const deReceta = /^(\/recetas\/\d+)\/(?:cocinadas|nutricion|compra)\b/.exec(ruta)?.[1];
   if (deReceta) {
     const { id, cocinadas } = datos as RecetaGuardada, todas = enCache<Resumen[]>("/recetas");
     cache.set(deReceta, datos);
+    cache.delete("/compras");
     if (todas) cache.set("/recetas", todas.map((r) => (r.id === id ? { ...r, cocinada: cocinadas[0]?.fecha ?? null } : r)));
+    return true;
+  }
+  if (ruta === "/compras") {
+    for (const clave of cache.keys()) if (/^\/recetas\/\d+$/.test(clave)) cache.delete(clave);
+    cache.set(ruta, datos);
     return true;
   }
   if (metodo === "POST" && ruta === "/tableros") { cache.delete("/tableros"); return true; }
@@ -49,4 +55,22 @@ export function useApi<T>(ruta: string) {
   }, [ruta]);
   useEffect(() => { void recargar(); }, [recargar]);
   return { datos, setDatos, error, recargar };
+}
+
+/**
+ * Para marcar casillas: el cambio se ve de inmediato y se guarda después, de a uno y en orden, para que tocar rápido no los cruce.
+ * Al terminar queda lo último que confirmó el servidor; si algo falló, eso devuelve la casilla a como estaba.
+ */
+export function useAlTiro<T>(datos: T | null, setDatos: Dispatch<SetStateAction<T | null>>) {
+  const [error, setError] = useState<string | null>(null);
+  const cola = useRef<Promise<void>>(Promise.resolve()), pendientes = useRef(0), confirmado = useRef<T | null>(null);
+  const alTiro = (cambio: (d: T) => T, guardar: () => Promise<T>) => {
+    if (!pendientes.current++) { confirmado.current = datos; setError(null); }
+    setDatos((d) => d && cambio(d));
+    return cola.current = cola.current.then(async () => {
+      try { confirmado.current = await guardar(); } catch (e) { setError("No se guardó el cambio. " + mensajeDe(e)); }
+      finally { if (!--pendientes.current) setDatos(confirmado.current); }
+    });
+  };
+  return { error, alTiro };
 }
