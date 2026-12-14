@@ -1,18 +1,31 @@
 import { setTimeout as esperar } from "node:timers/promises";
+import { Agent } from "undici";
 import { leerJson, type Proveedor } from "./proveedor.ts";
 
 interface Datos { id: string; nombre: string; url: string; apiKey?: string; modeloPorDefecto?: string }
 
+/**
+ * fetch corta a los 5 minutos si el servidor no ha mandado ni los encabezados, y un modelo local mirando un video largo tarda
+ * más que eso antes de responder la primera palabra. Aquí el único límite es el de AbortSignal.
+ */
+const sinLimitePropio = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
+
 /** Cualquier servicio con la API de "chat completions" de OpenAI: Gemini, OpenAI, OpenRouter y Ollama. */
 export function compatible({ id, nombre, url, apiKey, modeloPorDefecto }: Datos): Proveedor {
+  // En un equipo sin GPU dedicada, Ollama puede tardar varios minutos por receta.
+  const minutos = id === "ollama" ? 20 : 10;
   async function pedir(ruta: string, cuerpo?: unknown): Promise<any> {
     for (let intento = 0; ; intento++) {
       const r = await fetch(url + ruta, {
         method: cuerpo ? "POST" : "GET",
         headers: { "content-type": "application/json", ...(apiKey && { authorization: `Bearer ${apiKey}` }) },
         body: cuerpo ? JSON.stringify(cuerpo) : undefined,
-        signal: AbortSignal.timeout(cuerpo ? 600_000 : 20_000),
-      }).catch((e) => { throw new Error(`No hay conexión con ${nombre}: ${e.cause?.message ?? e.message}`); });
+        signal: AbortSignal.timeout(cuerpo ? minutos * 60_000 : 20_000),
+        dispatcher: sinLimitePropio,
+      } as RequestInit).catch((e) => {
+        if (e.name === "TimeoutError") throw new Error(`${nombre} tardó más de ${cuerpo ? `${minutos} minutos` : "20 segundos"} en responder.`);
+        throw new Error(`No hay conexión con ${nombre}: ${e.cause?.message ?? e.message}`);
+      });
       if (r.ok) return r.json();
       if ((r.status === 429 || r.status >= 500) && cuerpo && intento < 3) {
         await esperar(Math.min(Number(r.headers.get("retry-after")) || 5 * 3 ** intento, 60) * 1000);
