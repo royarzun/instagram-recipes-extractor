@@ -55,9 +55,12 @@ export function compatible({ id, nombre, url, apiKey, modeloPorDefecto }: Datos)
           ],
         }],
         response_format: { type: "json_schema", json_schema: { name: "recetas", strict: true, schema: esquema } },
+        // Los modelos locales chicos a veces se quedan repitiendo hasta llenar el contexto. Una receta larga ocupa unos 3.000
+        // tokens: con este tope fallan en minutos y no en media hora.
+        ...(id === "ollama" && { max_tokens: 6000 }),
       });
       const eleccion = r.choices?.[0];
-      if (eleccion?.finish_reason === "length") throw new Error(`La respuesta de ${nombre} quedó cortada.`);
+      if (eleccion?.finish_reason === "length") throw new Error(`La respuesta de ${nombre} quedó cortada${id === "ollama" ? " o se repitió sin terminar. Prueba con otro modelo" : ""}.`);
       if (!eleccion?.message?.content) throw new Error(`${nombre} no entregó respuesta. ${eleccion?.message?.refusal ?? r.error?.message ?? ""}`.trim());
       return leerJson(eleccion.message.content);
     },
