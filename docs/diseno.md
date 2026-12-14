@@ -19,6 +19,7 @@ Instagram en fichas estándar, con un clip del video por paso. Público: persona
 | Ficha | Español, unidades métricas, compatible con `schema.org/Recipe`. Conserva el texto original |
 | Grupos de ingredientes | Separados por propósito (masa, relleno, adobo, salsa, para servir), en orden de uso. Se respetan los grupos del post. Un ingrediente con cantidades distintas en dos partes se repite en cada una; si hay un solo total, no se reparte. Los platos de una sola parte van sin grupos |
 | Datos faltantes | La IA puede estimar, siempre marcado y editable. Si la mayoría de las cantidades son estimadas, queda "incompleta" |
+| Información nutricional | Teórica y por porción. El LLM da los gramos de cada ingrediente y sus valores por 100 g; la app suma y divide, porque los LLM se equivocan al sumar. Se calcula sola en las recetas completas nuevas y con un botón en las demás. Se guarda la de toda la receta: corregir las porciones solo la reparte de nuevo, y cambiar un ingrediente la invalida. Siempre dice qué cantidades supuso y qué dejó sin contar |
 | Clasificación | Receta, incompleta, no es receta. Corregible; nada se borra en silencio |
 | Varias recetas por post | Una ficha por receta, enlazadas al mismo post |
 | Ediciones | Se guarda sin aprobación previa; reprocesar nunca pisa lo editado a mano |
@@ -41,6 +42,7 @@ Planificación semanal, lista de compras, despensa, TikTok, YouTube y entrar con
 - El texto en pantalla y la voz traen datos que no están en el post.
 - Reprocesar el mismo post cambia las estimaciones y el número de pasos (chicken tikka: de 6 a 5 porciones, de 13 a 17 pasos).
   No reprocesar sin que lo pida el usuario.
+- La información nutricional de una misma receta varía entre 5 y 10 % de un cálculo a otro. Por eso se muestra redondeada y con «≈».
 - El texto del post es contenido de terceros: el LLM debe correr sin herramientas.
 
 ## Criterio para seguir

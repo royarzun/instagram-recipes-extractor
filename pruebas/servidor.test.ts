@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import { after, test } from "node:test";
 import type { VezCocinada } from "../src/comun/cocinadas.ts";
+import type { Nutricion } from "../src/comun/nutricion.ts";
 import type { RecetaGuardada } from "../src/comun/receta.ts";
 import { Almacen, NombreRepetido } from "../src/servidor/almacen.ts";
 import { Cola, type Herramientas } from "../src/servidor/cola.ts";
@@ -17,6 +18,8 @@ import { ingrediente, paso, proveedorFalso, recetaIA } from "./ayuda.ts";
 const tmp = mkdtempSync(path.join(os.tmpdir(), "prueba-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
+const NUTRICION: Nutricion = { total: { kcal: 1000, proteinas: 60, carbohidratos: 80, azucares: 10, grasas: 40, saturadas: 12, fibra: 9, sodio: 1500 }, supuestos: [], sinContar: ["sal"] };
+
 function montar(proveedor: Proveedor, h: Partial<Herramientas> = {}, contrasena = "") {
   const almacen = new Almacen(":memory:");
   const cola = new Cola(almacen, tmp, () => ({ proveedor, modelo: "m" }), {
@@ -25,6 +28,7 @@ function montar(proveedor: Proveedor, h: Partial<Herramientas> = {}, contrasena 
     descargarVideos: async () => ["01.mp4"],
     crearMiniatura: async () => {},
     transcribir: async () => "[0.0s] hola",
+    estimarNutricion: async () => NUTRICION,
     capturar: async () => ({ fps: 2, total: 20, hojas: [Buffer.from("jpg")] }),
     ...h,
   });
@@ -275,7 +279,46 @@ test("cocinadas: se conservan al borrar el post, con el título que tenía la re
   db.close();
 });
 
-test("una biblioteca anterior gana la columna del modelo sin perder recetas", () => {
+test("nutrición: se calcula sola en las recetas completas, y si falla la receta queda lista igual", async () => {
+  const { proveedor } = proveedorFalso({ recetas: [recetaIA(), recetaIA({ titulo: "A medias", clase: "incompleta", falta: "pasos" }), recetaIA({ titulo: "Sin porciones", porciones: { valor: null, estimado: false } })] });
+  const bien = montar(proveedor);
+  bien.almacen.agregarPost({ codigo: AAA, url: null, conVideo: true });
+  await bien.cola.avisar();
+  assert.deepEqual([1, 2, 3].map((id) => bien.almacen.receta(id)!.nutricion), [NUTRICION, null, null]);
+
+  const mal = montar(proveedor, { estimarNutricion: async () => { throw new Error("sin cupo"); } });
+  mal.almacen.agregarPost({ codigo: AAA, url: null, conVideo: true });
+  await mal.cola.avisar();
+  assert.deepEqual([mal.almacen.post(AAA)!.estado, mal.almacen.post(AAA)!.mensaje, mal.almacen.receta(1)!.nutricion], ["listo", null, null]);
+});
+
+test("nutrición: se pide desde la receta, y deja de valer si cambian los ingredientes", async () => {
+  const { almacen, pedir } = montar(proveedorFalso({}).proveedor);
+  almacen.agregarPost({ codigo: AAA, url: null, conVideo: false });
+  almacen.guardarRecetas(AAA, [normalizar(recetaIA(), []), normalizar(recetaIA({ porciones: { valor: null, estimado: false } }), [])]);
+  assert.deepEqual(((await (await pedir("/api/recetas/1/nutricion", "POST")).json()) as RecetaGuardada).nutricion, NUTRICION);
+  assert.equal((await pedir("/api/recetas/2/nutricion", "POST")).status, 400, "sin porciones no hay «por porción»");
+  assert.equal((await pedir("/api/recetas/99/nutricion", "POST")).status, 404);
+
+  const { datos } = almacen.receta(1)!;
+  almacen.editarReceta(1, { ...datos, titulo: "Otra", porciones: { valor: 4, estimado: false } });
+  assert.deepEqual(almacen.receta(1)!.nutricion, NUTRICION, "cambiar el título o las porciones no la borra");
+  assert.deepEqual(((await (await pedir("/api/recetas/1/schema.json")).json()) as { nutrition: Record<string, string> }).nutrition.calories, "250 kcal");
+  almacen.editarReceta(1, { ...datos, ingredientes: [...datos.ingredientes, ingrediente("crema")] });
+  assert.equal(almacen.receta(1)!.nutricion, null);
+  almacen.restaurarReceta(1);
+  assert.deepEqual(almacen.receta(1)!.nutricion, NUTRICION, "al restaurar vuelve a valer");
+});
+
+test("nutrición: un error del LLM llega a quien la pidió", async () => {
+  const { almacen, pedir } = montar(proveedorFalso({}).proveedor, { estimarNutricion: async () => { throw new Error("Llegaste al límite de uso."); } });
+  almacen.agregarPost({ codigo: AAA, url: null, conVideo: false });
+  almacen.guardarRecetas(AAA, [normalizar(recetaIA(), [])]);
+  const r = await pedir("/api/recetas/1/nutricion", "POST");
+  assert.deepEqual([r.status, await r.json()], [502, { error: "Llegaste al límite de uso." }]);
+});
+
+test("una biblioteca anterior gana las columnas nuevas sin perder recetas", () => {
   const archivo = path.join(tmp, "vieja.db");
   const vieja = new DatabaseSync(archivo);
   vieja.exec(`CREATE TABLE posts (codigo TEXT PRIMARY KEY, url TEXT, autor TEXT, texto TEXT, transcripcion TEXT, videos TEXT NOT NULL DEFAULT '[]',
@@ -287,6 +330,7 @@ test("una biblioteca anterior gana la columna del modelo sin perder recetas", ()
   vieja.close();
   const a = new Almacen(archivo);
   assert.equal(a.receta(1)!.modelo, null);
+  assert.equal(a.receta(1)!.nutricion, null);
   a.evaluar(1, { cocinable: true });
   assert.deepEqual(a.calidad(), [{ modelo: null, recetas: { evaluadas: 1, buenas: 1 }, clips: { evaluados: 0, buenos: 0 } }]);
   a.cerrar();

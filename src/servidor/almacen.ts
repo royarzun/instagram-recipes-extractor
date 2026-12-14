@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import type { Cocinada, DatosCocinada, VezCocinada } from "../comun/cocinadas.ts";
 import { nombreFoto, portadaDe } from "../comun/foto.ts";
+import { firmaDe, type Nutricion } from "../comun/nutricion.ts";
 import { Receta, type Calidad, type CambioEvaluacion, type Evaluacion, type Post, type RecetaGuardada, type Resumen } from "../comun/receta.ts";
 import type { TableroPropio } from "../comun/tableros.ts";
 
@@ -50,6 +51,7 @@ export class Almacen {
       CREATE INDEX IF NOT EXISTS cocinadas_post ON cocinadas(post);`);
     // Bibliotecas creadas antes de registrar el modelo.
     if (!this.#db.prepare("SELECT 1 FROM pragma_table_info('recetas') WHERE name = 'modelo'").get()) this.#db.exec("ALTER TABLE recetas ADD COLUMN modelo TEXT");
+    if (!this.#db.prepare("SELECT 1 FROM pragma_table_info('recetas') WHERE name = 'nutricion'").get()) this.#db.exec("ALTER TABLE recetas ADD COLUMN nutricion TEXT");
     // Si el servidor se apagó a medio proceso, se retoma.
     this.#db.exec("UPDATE posts SET estado = 'pendiente' WHERE estado = 'procesando'");
   }
@@ -138,9 +140,19 @@ export class Almacen {
 
   receta(id: number): RecetaGuardada | null {
     const f = this.#db.prepare("SELECT * FROM recetas WHERE id = ?").get(id) as Fila | undefined;
-    return f ? { id: f.id, editada: f.editada != null, datos: JSON.parse(f.editada ?? f.original), post: this.post(f.post)!, modelo: f.modelo,
-      evaluacion: this.#evaluacion(f.id), tableros: this.#tablerosDe(f.post), cocinadas: this.#cocinadasDe(f.id) } : null;
+    if (!f) return null;
+    const datos: Receta = JSON.parse(f.editada ?? f.original);
+    const { firma, ...nutricion } = JSON.parse(f.nutricion ?? "{}") as Nutricion & { firma?: string };
+    return { id: f.id, editada: f.editada != null, datos, post: this.post(f.post)!, modelo: f.modelo, evaluacion: this.#evaluacion(f.id),
+      tableros: this.#tablerosDe(f.post), cocinadas: this.#cocinadasDe(f.id), nutricion: firma === firmaDe(datos.ingredientes) ? nutricion : null };
   }
+
+  /** `calculada` es la receta con que se hizo el cálculo: si mientras tanto la editaron, no se muestra. */
+  guardarNutricion(id: number, calculada: Receta, n: Nutricion) {
+    this.#db.prepare("UPDATE recetas SET nutricion = ? WHERE id = ?").run(JSON.stringify({ firma: firmaDe(calculada.ingredientes), ...n }), id);
+  }
+
+  idsDe(codigo: string): number[] { return (this.#db.prepare("SELECT id FROM recetas WHERE post = ? ORDER BY id").all(codigo) as Fila[]).map((f) => f.id); }
 
   #cocinadasDe(receta: number): Cocinada[] {
     return this.#db.prepare("SELECT id, fecha, porciones, nota FROM cocinadas WHERE receta = ? ORDER BY fecha DESC, id DESC").all(receta) as unknown as Cocinada[];

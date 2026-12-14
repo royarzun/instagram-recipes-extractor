@@ -175,6 +175,14 @@ details.cocinadas { border-bottom: 1px solid var(--linea); }
 .cantidades .sin-cantidad { grid-template-columns: auto 1fr; gap: 0; }
 .cantidades b { font-weight: 700; }
 .cantidades small, .texto small { display: block; font-size: .85rem; color: var(--suave); margin-top: 2px; }
+.nutricional { margin-top: 32px; }
+.nutricional .datos { flex-wrap: wrap; gap: 12px 24px; margin: 12px 0; }
+.nutricional details { border-bottom: 1px solid var(--linea); }
+.nutricional dl { margin: 0 0 12px; }
+.nutricional dl div { display: flex; justify-content: space-between; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--linea); }
+.nutricional dl div:last-child { border: 0; }
+.nutricional dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.nutricional .leyenda { margin: 0 0 8px; }
 .leyenda { color: var(--suave); font-size: .875rem; margin-top: 16px; }
 
 .preparacion { padding: 36px 16px 0; }

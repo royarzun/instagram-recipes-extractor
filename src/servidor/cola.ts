@@ -1,11 +1,13 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as esperar } from "node:timers/promises";
+import { sePuedeCalcular } from "../comun/nutricion.ts";
 import type { Post, Receta } from "../comun/receta.ts";
 import type { Almacen } from "./almacen.ts";
 import { extraerRecetas, necesitaVideo } from "./extraer.ts";
 import { descargarVideos, leerPost } from "./instagram.ts";
 import type { Proveedor } from "./llm/proveedor.ts";
+import { estimarNutricion } from "./nutricion.ts";
 import { transcribir } from "./transcripcion.ts";
 import { capturar, crearMiniatura, type Capturas } from "./video.ts";
 
@@ -18,9 +20,10 @@ export interface Herramientas {
   capturar: typeof capturar;
   transcribir: typeof transcribir;
   crearMiniatura: typeof crearMiniatura;
+  estimarNutricion: typeof estimarNutricion;
   pausaMs: number;
 }
-const REALES: Herramientas = { leerPost, descargarVideos, capturar, transcribir, crearMiniatura, pausaMs: 6_000 };
+const REALES: Herramientas = { leerPost, descargarVideos, capturar, transcribir, crearMiniatura, estimarNutricion, pausaMs: 6_000 };
 
 /** Procesa los posts de a uno, con pausas entre visitas a Instagram. */
 export class Cola {
@@ -51,10 +54,28 @@ export class Cola {
       this.#almacen.cambiarPost(post.codigo, { estado: "procesando", mensaje: null });
       try {
         const aviso = await this.#procesar(post);
+        await this.#nutrir(post.codigo);
         this.#almacen.cambiarPost(post.codigo, { estado: "listo", mensaje: aviso });
       } catch (e) {
         this.#almacen.cambiarPost(post.codigo, { estado: "error", mensaje: mensajeDe(e) });
       }
+    }
+  }
+
+  /** Calcula la información nutricional de una receta y la guarda. */
+  async calcularNutricion(id: number) {
+    const r = this.#almacen.receta(id);
+    if (!r || !sePuedeCalcular(r.datos)) throw new Error("Para calcularla, la receta necesita ingredientes y número de porciones.");
+    const { proveedor, modelo } = this.#elegido();
+    this.#almacen.guardarNutricion(id, r.datos, await this.#h.estimarNutricion(proveedor, modelo, r.datos));
+  }
+
+  /** En las recién hechas. Es un extra: si falla, la receta queda lista igual y se puede pedir desde su página. A las incompletas les falta información, así que ahí solo se calcula si alguien lo pide. */
+  async #nutrir(codigo: string) {
+    for (const id of this.#almacen.idsDe(codigo)) {
+      const d = this.#almacen.receta(id)!.datos;
+      if (d.clase !== "receta" || !sePuedeCalcular(d)) continue;
+      try { await this.calcularNutricion(id); } catch (e) { console.warn(`Sin información nutricional para «${d.titulo}»: ${mensajeDe(e)}`); }
     }
   }
 
