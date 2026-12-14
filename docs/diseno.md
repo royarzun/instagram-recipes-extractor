@@ -54,8 +54,8 @@ los mismos posts.
 
 ## Interfaz
 
-- La comida es la interfaz: fotos y clips grandes, verde profundo de fondo para que resalten y amarillo para lo que hay que
-  ver o tocar primero.
+- La comida es la interfaz: fotos y clips grandes sobre fondo blanco, o casi negro en modo oscuro, y negro (o blanco) para lo
+  que hay que tocar primero. El modo cocina usa el mismo estilo, con letra y botones más grandes.
 - La foto de una receta es el final de su último clip: suele mostrar el plato listo y sin el título encima. Se puede cambiar
   al editar.
 - Cada paso lleva una foto del momento en que ocurre, y se reproduce ahí mismo al tocarla. Las fotos se conservan aunque se

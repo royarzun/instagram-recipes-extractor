@@ -10,7 +10,8 @@ import { Editor } from "./Editor.tsx";
 import { Evaluar } from "./Evaluar.tsx";
 import { enlaceTablero } from "./FilaTableros.tsx";
 import { GuardarEn } from "./GuardarEn.tsx";
-import { Foto, Icono, Play, rutaPrevia } from "./piezas.tsx";
+import { rutaPrevia, volverA } from "./navegacion.ts";
+import { Foto, Icono, Play } from "./piezas.tsx";
 
 /** Una fila de ingrediente: la cantidad en su columna, y "≈" si la calculó la IA. */
 export function FilaIngrediente({ i, factor }: { i: Ingrediente; factor: number }) {
@@ -22,17 +23,19 @@ export function FilaIngrediente({ i, factor }: { i: Ingrediente; factor: number 
 }
 
 /** Si la persona llegó desde Inicio o desde un tablero, vuelve ahí con el mismo scroll; si no, va a Inicio. */
-const Volver = () => {
-  const previa = rutaPrevia();
-  return <a className="redondo" href="#/" aria-label="Volver" onClick={(e) => { if (previa === "/" || previa?.startsWith("/tablero/")) { e.preventDefault(); history.back(); } }}><Icono de="volver" /></a>;
-};
+const Volver = () => (
+  <a className="redondo" href="#/" aria-label="Volver" onClick={(e) => {
+    const previa = rutaPrevia();
+    if (previa === "/" || previa?.startsWith("/tablero/")) { e.preventDefault(); history.back(); }
+  }}><Icono de="volver" /></a>
+);
 
-export function Ficha({ id }: { id: string }) {
+export function Ficha({ id, cocinando }: { id: string; cocinando: boolean }) {
   const { datos: r, setDatos, error, recargar } = useApi<RecetaGuardada>(`/recetas/${id}`);
   const [porciones, setPorciones] = useState<number | null>(null);
   const [paso, setPaso] = useState<number | null>(null);
   const [completo, setCompleto] = useState<string | null>(null);
-  const [modo, setModo] = useState<"ver" | "cocinar" | "editar">("ver");
+  const [modo, setModo] = useState<"ver" | "editar">("ver");
   const [aviso, setAviso] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const { datos: propios, error: errorTableros, recargar: recargarTableros } = useApi<TableroPropio[]>("/tableros");
@@ -53,7 +56,7 @@ export function Ficha({ id }: { id: string }) {
   const portada = momento ? archivo(nombreFoto(momento)) : post.miniatura && archivo(post.miniatura);
   const video = fuentes[(momento?.video ?? 1) - 1];
 
-  if (modo === "cocinar") return <Cocina receta={d} factor={factor} archivo={archivo} fuentes={fuentes} salir={() => setModo("ver")} />;
+  if (cocinando && d.pasos.length > 0) return <Cocina receta={d} factor={factor} archivo={archivo} fuentes={fuentes} salir={() => volverA(`/receta/${id}`)} />;
   if (modo === "editar") return <Editor receta={d} archivo={archivo} salir={() => setModo("ver")} guardar={async (n) => { setDatos(await api<RecetaGuardada>(`/recetas/${id}`, "PUT", n)); setPorciones(null); setPaso(null); setModo("ver"); scrollTo(0, 0); }} />;
 
   const hacer = async (pregunta: string | null, f: () => Promise<unknown>, despues?: () => void) => {
@@ -62,7 +65,6 @@ export function Ficha({ id }: { id: string }) {
   };
   const procesar = (conVideo: boolean) => hacer("Se volverá a generar la receta, y el resultado puede cambiar. ¿Continuar?",
     () => api(`/posts/${post.codigo}/procesar`, "POST", { conVideo }), () => { location.hash = "/agregar"; });
-  const abrir = (m: "cocinar" | "editar") => { setModo(m); scrollTo(0, 0); };
   const estimados = d.ingredientes.some((i) => i.estimado) || (d.porciones.valor && d.porciones.estimado) || (d.minutos.valor && d.minutos.estimado);
 
   const enTableros = (propios ?? []).filter((t) => r.tableros.includes(t.id));
@@ -77,7 +79,7 @@ export function Ficha({ id }: { id: string }) {
       <div className="cuerpo">
         <div className="acciones-ficha">
           <div>
-            <button className="redondo plano" aria-label="Editar receta" onClick={() => abrir("editar")}><Icono de="editar" /></button>
+            <button className="redondo plano" aria-label="Editar receta" onClick={() => { setModo("editar"); scrollTo(0, 0); }}><Icono de="editar" /></button>
             {post.url && "share" in navigator && <button className="redondo plano" aria-label="Compartir"
               onClick={() => void navigator.share({ title: d.titulo, url: post.url! }).catch(() => {})}><Icono de="compartir" /></button>}
           </div>
@@ -95,7 +97,7 @@ export function Ficha({ id }: { id: string }) {
         {d.dieta.length > 0 && <p className="autor">{d.dieta.join(", ")}</p>}
         {d.falta && d.clase !== "receta" && <p className="aviso"><b>Incompleta.</b> {d.falta}</p>}
         {aviso && <p className="aviso" role="alert">{aviso}</p>}
-        {d.pasos.length > 0 && <div className="cocinar-ya"><button className="fuerte ancho" onClick={() => abrir("cocinar")}>Cocinar</button></div>}
+        {d.pasos.length > 0 && <div className="cocinar-ya"><a className="boton fuerte ancho" href={`#/receta/${id}/cocinar`}>Cocinar</a></div>}
         <section className="ingredientes">
           <div className="titular"><h2>Ingredientes</h2>
             {actual && <div className="porciones"><button aria-label="Una porción menos" disabled={actual <= 1} onClick={() => setPorciones(actual - 1)}>−</button>
