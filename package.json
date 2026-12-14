@@ -13,6 +13,9 @@
     "servidor": "node src/servidor/index.ts",
     "dev": "node --watch src/servidor/index.ts",
     "dev:web": "vite",
+    "dev:semilla": "node scripts/semilla.ts cargar --si-falta && RECETAS_DATOS=datos-dev node --watch src/servidor/index.ts",
+    "semilla:guardar": "node scripts/semilla.ts guardar",
+    "semilla:cargar": "node scripts/semilla.ts cargar",
     "build": "vite build",
     "tipos": "tsc --noEmit",
     "test": "node --test \"pruebas/*.test.ts\""

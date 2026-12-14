@@ -66,4 +66,14 @@ npm test
 npm run tipos
 ```
 
+Para desarrollar con tus recetas sin tocar `datos/`, guarda una semilla y trabaja sobre una copia en `datos-dev/`:
+
+```
+npm run semilla:guardar   # copia datos/ a semilla/ (sirve con la app corriendo)
+npm run dev:semilla       # servidor sobre datos-dev/; la llena con la semilla si está vacía
+npm run semilla:cargar    # vuelve datos-dev/ al estado de la semilla
+```
+
+`semilla/` y `datos-dev/` no se suben al repo.
+
 Las decisiones de diseño están en [docs/diseno.md](docs/diseno.md).
