@@ -198,6 +198,63 @@ test("medir la calidad: se guarda por modelo, solo en pasos con clip, y sobreviv
   assert.deepEqual((await calidad()).modelos, []);
 });
 
+test("cocinadas: marcar, corregir y borrar cada vez", async () => {
+  const { almacen, pedir } = montar(proveedorFalso({}).proveedor);
+  almacen.agregarPost({ codigo: AAA, url: null, conVideo: false });
+  almacen.guardarRecetas(AAA, [normalizar(recetaIA(), []), normalizar(recetaIA({ titulo: "Sopa" }), [])]);
+  const marcar = (cuerpo: unknown, ruta = "/api/recetas/1/cocinadas", metodo = "POST") => pedir(ruta, metodo, cuerpo);
+  const leer = async (r: Response) => ((await r.json()) as RecetaGuardada).cocinadas;
+
+  await marcar({ fecha: "2026-12-01", porciones: 4, nota: " menos sal " });
+  assert.deepEqual(await leer(await marcar({ fecha: "2026-11-20", porciones: null, nota: null })), [
+    { id: 1, fecha: "2026-12-01", porciones: 4, nota: "menos sal" }, { id: 2, fecha: "2026-11-20", porciones: null, nota: null }], "la más nueva primero, aunque se anote después");
+  assert.deepEqual(almacen.receta(2)!.cocinadas, [], "la otra receta del post no cuenta");
+
+  const mala = await marcar({ fecha: "2999-01-01", porciones: null, nota: null });
+  assert.equal(mala.status, 400);
+  assert.deepEqual(await mala.json(), { error: "La fecha no puede ser futura." });
+  assert.equal((await marcar({ fecha: "2026-12-01", porciones: null, nota: null }, "/api/recetas/99/cocinadas")).status, 404);
+
+  assert.deepEqual((await leer(await marcar({ fecha: "2026-12-02", porciones: 2, nota: null }, "/api/recetas/1/cocinadas/1", "PUT")))[0], { id: 1, fecha: "2026-12-02", porciones: 2, nota: null });
+  for (const metodo of ["PUT", "DELETE"]) assert.equal((await marcar({ fecha: "2026-12-02", porciones: 2, nota: null }, "/api/recetas/2/cocinadas/1", metodo)).status, 404, "es de otra receta");
+  assert.deepEqual((await leer(await pedir("/api/recetas/1/cocinadas/1", "DELETE"))).map((v) => v.id), [2]);
+});
+
+test("cocinadas: volver a generar no las pierde ni las pasa a otra receta", () => {
+  const a = new Almacen(":memory:");
+  const r = (titulo: string) => normalizar(recetaIA({ titulo }), []);
+  const veces = () => Object.fromEntries(a.resumenes().map((x) => [x.titulo, a.receta(x.id)!.cocinadas.map((v) => v.nota)]));
+  const marcar = (titulo: string) => a.marcarCocinada(a.resumenes().find((x) => x.titulo === titulo)!.id, { fecha: "2026-12-01", porciones: null, nota: titulo });
+  a.agregarPost({ codigo: AAA, url: null, conVideo: false });
+  a.guardarRecetas(AAA, [r("Tortilla"), r("Sopa")]);
+  marcar("Tortilla"); marcar("Sopa");
+
+  a.guardarRecetas(AAA, [r("Sopa"), r("TORTILLÁ")]);
+  assert.deepEqual(veces(), { Sopa: ["Sopa"], "TORTILLÁ": ["Tortilla"] }, "cambia el orden: manda el título");
+  a.guardarRecetas(AAA, [r("Sopa"), r("Omelette")]);
+  assert.deepEqual(veces(), { Sopa: ["Sopa"], Omelette: ["Tortilla"] }, "cambia un título: manda el lugar");
+  a.guardarRecetas(AAA, [r("Guiso"), r("Sopa")]);
+  assert.deepEqual(veces(), { Guiso: [], Sopa: ["Sopa"] }, "en el lugar de Omelette quedó Sopa, que ya existía: no se le suma");
+  a.guardarRecetas(AAA, [r("Omelette")]);
+  assert.deepEqual(veces(), { Omelette: ["Tortilla"] }, "vuelve a aparecer: la recupera");
+  a.cerrar();
+});
+
+test("cocinadas: se conservan al borrar el post, con el título que tenía la receta", () => {
+  const archivo = path.join(tmp, "cocinadas.db");
+  const a = new Almacen(archivo);
+  a.agregarPost({ codigo: AAA, url: null, conVideo: false });
+  a.guardarRecetas(AAA, [normalizar(recetaIA(), [])]);
+  a.marcarCocinada(1, { fecha: "2026-12-01", porciones: 2, nota: null });
+  a.editarReceta(1, { ...a.receta(1)!.datos, titulo: "Tortilla de la casa" });
+  a.borrarPost(AAA);
+  assert.equal(a.receta(1), null);
+  a.cerrar();
+  const db = new DatabaseSync(archivo);
+  assert.deepEqual({ ...db.prepare("SELECT receta, titulo, fecha, porciones FROM cocinadas").get() }, { receta: null, titulo: "Tortilla de la casa", fecha: "2026-12-01", porciones: 2 });
+  db.close();
+});
+
 test("una biblioteca anterior gana la columna del modelo sin perder recetas", () => {
   const archivo = path.join(tmp, "vieja.db");
   const vieja = new DatabaseSync(archivo);

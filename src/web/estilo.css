@@ -113,6 +113,9 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 .lista-tableros [aria-pressed="true"] .marca { background: var(--accion); color: var(--sobre-accion); border-color: var(--accion); }
 .crear { justify-content: flex-start; padding-left: 6px; }
 .form-nombre label { margin-top: 0; }
+.anotar label { margin-top: 0; }
+.anotar .dos { display: grid; grid-template-columns: 3fr 2fr; gap: 12px; margin-bottom: 14px; }
+.anotar input[type="date"] { appearance: none; text-align: left; }
 .error-campo { color: var(--tomate); font-size: .9rem; min-height: 1.3em; margin: 4px 0 8px; }
 
 /* Fichitas (Agregar y ¿Salió bien?) */
@@ -143,6 +146,14 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 .cocinar-ya { display: flex; flex-wrap: wrap; gap: 8px; }
 .cocinar-ya .ancho { flex: 1; width: auto; white-space: nowrap; }
 .cocinar-ya .boton { min-height: 52px; font-size: 1.05rem; }
+.cocinadas { margin-top: 16px; }
+details.cocinadas { border-bottom: 1px solid var(--linea); }
+.cocinadas[open] { padding-bottom: 16px; }
+.cocinadas ul { margin-bottom: 12px; }
+.cocinadas li button { width: calc(100% + 20px); margin-inline: -10px; justify-content: space-between; text-align: left; font-weight: 400; background: none; border-radius: 12px; padding: 8px 10px; }
+.cocinadas li small { margin-left: 10px; font-size: .875rem; color: var(--suave); }
+.cocinadas li .icono { width: 18px; height: 18px; color: var(--suave); }
+.nota-cocinada { display: block; overflow-wrap: anywhere; }
 .ingredientes { margin-top: 28px; }
 .titular { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .porciones { display: flex; align-items: center; background: var(--gris); border-radius: 99px; }

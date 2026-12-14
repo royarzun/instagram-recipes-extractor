@@ -7,6 +7,7 @@ import type { TableroPropio } from "../comun/tableros.ts";
 import { api, enCache, mensajeDe, useApi } from "./api.ts";
 import { Clip } from "./Clip.tsx";
 import { Cocina } from "./Cocina.tsx";
+import { AnotarCocinada, Cocinadas, type Anotando } from "./Cocinadas.tsx";
 import { Editor } from "./Editor.tsx";
 import { Evaluar } from "./Evaluar.tsx";
 import { enlaceTablero } from "./FilaTableros.tsx";
@@ -43,6 +44,7 @@ export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta 
   const [modo, setModo] = useState<"ver" | "editar">("ver");
   const [aviso, setAviso] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [anotando, setAnotando] = useState<Anotando | null>(null);
   const { datos: propios, error: errorTableros, recargar: recargarTableros } = useApi<TableroPropio[]>("/tableros");
   if (!r) {
     // Mientras carga se muestra lo que ya se sabe desde la biblioteca, para que la foto no parpadee.
@@ -64,7 +66,7 @@ export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta 
   if (cocinando && d.pasos.length > 0) return <Cocina receta={d} factor={factor} archivo={archivo} fuentes={fuentes} pasoInicial={pasoRuta}
     relojesIniciales={progresoDe(id)?.relojes ?? []}
     guardar={(n, relojes) => { if (leerRutaReceta(rutaActual())?.cocinando) precisarRuta(rutaCocinar(id, porciones, n)); guardarProgreso(id, { paso: n, porciones, relojes }); }}
-    salir={() => volverA(`/receta/${id}`)} terminar={() => { if (!puedeSalir()) return; olvidarProgreso(id); volverA(`/receta/${id}`); }} />;
+    salir={() => volverA(`/receta/${id}`)} terminar={() => { if (!puedeSalir()) return; olvidarProgreso(id); setAnotando("al-terminar"); volverA(`/receta/${id}`); }} />;
   if (modo === "editar") return <Editor receta={d} archivo={archivo} salir={() => setModo("ver")} guardar={async (n) => { setDatos(await api<RecetaGuardada>(`/recetas/${id}`, "PUT", n)); setPorciones(null); setPaso(null); setModo("ver"); scrollTo(0, 0); }} />;
 
   const hacer = async (pregunta: string | null, f: () => Promise<unknown>, despues?: () => void) => {
@@ -110,6 +112,7 @@ export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta 
         {d.pasos.length > 0 && <div className="cocinar-ya">
           <a className="boton fuerte ancho" href={"#" + rutaCocinar(id, porciones, seguirEn)}>{seguirEn > 1 ? `Seguir en el paso ${seguirEn}` : "Cocinar"}</a>
           {seguirEn > 1 && <a className="boton" href={"#" + rutaCocinar(id, porciones)}>Desde el inicio</a>}</div>}
+        {(d.clase !== "no_receta" || d.pasos.length > 0) && <Cocinadas veces={r.cocinadas} anotar={setAnotando} />}
         <section className="ingredientes">
           <div className="titular"><h2>Ingredientes</h2>
             {actual && <div className="porciones"><button aria-label="Una porción menos" disabled={actual <= 1} onClick={() => setPorciones(actual - 1)}>−</button>
@@ -153,6 +156,7 @@ export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta 
           </div>
         </details>
       </section>
+      {anotando && <AnotarCocinada id={id} que={anotando} porciones={actual} cerrar={() => setAnotando(null)} listo={(n) => { setDatos(n); setAnotando(null); }} />}
       {guardando && <GuardarEn codigo={post.codigo} marcados={r.tableros} cerrar={() => setGuardando(false)}
         cambiado={(tableros) => { setDatos((d) => d && { ...d, tableros }); void recargarTableros(); }} />}
     </article>

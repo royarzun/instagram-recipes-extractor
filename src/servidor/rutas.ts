@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
+import { DatosCocinada } from "../comun/cocinadas.ts";
 import { CambioEvaluacion, META, Receta } from "../comun/receta.ts";
 import { NombreRepetido, type Almacen } from "./almacen.ts";
 import type { Cola } from "./cola.ts";
@@ -120,6 +121,27 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
   app.post("/api/recetas/:id/restaurar", (c) => {
     const { id } = receta(c);
     almacen.restaurarReceta(id);
+    return c.json(almacen.receta(id));
+  });
+
+  const cocinada = async (c: { req: { json(): Promise<unknown> } }) => {
+    const r = DatosCocinada.safeParse(await c.req.json());
+    if (!r.success) throw falla(400, r.error.issues[0]!.message);
+    return r.data;
+  };
+  app.post("/api/recetas/:id/cocinadas", async (c) => {
+    const { id } = receta(c);
+    almacen.marcarCocinada(id, await cocinada(c));
+    return c.json(almacen.receta(id));
+  });
+  app.put("/api/recetas/:id/cocinadas/:vez", async (c) => {
+    const { id } = receta(c);
+    if (!almacen.corregirCocinada(id, Number(c.req.param("vez")), await cocinada(c))) throw falla(404, "Esa fecha ya no está anotada.");
+    return c.json(almacen.receta(id));
+  });
+  app.delete("/api/recetas/:id/cocinadas/:vez", (c) => {
+    const { id } = receta(c);
+    if (!almacen.borrarCocinada(id, Number(c.req.param("vez")))) throw falla(404, "Esa fecha ya no está anotada.");
     return c.json(almacen.receta(id));
   });
 
