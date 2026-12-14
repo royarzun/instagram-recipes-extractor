@@ -1,5 +1,7 @@
 <div align="center">
 
+<sub>[English](README.en.md) · Español</sub>
+
 <img src="src/web/public/icono.svg" width="128" alt="Logo de Recetas guardadas: una olla negra destapándose, con un play, sobre fondo amarillo">
 
 # Recetas guardadas
