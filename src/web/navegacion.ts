@@ -12,6 +12,7 @@ export const rutaPrevia = () => lugar()?.desde ?? null;
 
 if (!lugar()) anotar({ indice: 0, desde: null });
 let indice = lugar()!.indice;
+let actual = rutaActual();
 let guardia: (() => boolean) | null = null;
 
 function puedeSalir() {
@@ -29,13 +30,24 @@ export function cuidarSalida(pregunta: string) {
   return () => { if (guardia === propia) guardia = null; removeEventListener("beforeunload", cerrar); };
 }
 
-/** Se llama cuando ya cambió la dirección. Devuelve `false` si la persona prefirió quedarse: entonces la dirección vuelve sola. */
-export function llegar(anterior: string): boolean {
-  const nuevo = lugar()?.indice ?? indice + 1;
-  if (rutaActual() !== anterior && !puedeSalir()) { history.go(indice - nuevo); return false; }
+/**
+ * Se llama cuando ya cambió la dirección. Devuelve la ruta que se dejó, o `null` si no hay pantalla nueva que mostrar:
+ * es la misma ruta, o la persona prefirió quedarse (entonces la dirección vuelve sola).
+ */
+export function llegar(): string | null {
+  const nuevo = lugar()?.indice ?? indice + 1, nueva = rutaActual(), anterior = actual;
+  if (nueva !== anterior && !puedeSalir()) { history.go(indice - nuevo); return null; }
   if (!lugar()) anotar({ indice: nuevo, desde: anterior });
   indice = nuevo;
-  return true;
+  actual = nueva;
+  return nueva === anterior ? null : anterior;
+}
+
+/** Anota en la dirección algo que cambió dentro de la misma pantalla, sin sumar una entrada al historial. */
+export function precisarRuta(ruta: string) {
+  if (ruta === actual) return;
+  history.replaceState(lugar(), "", "#" + ruta);
+  actual = ruta;
 }
 
 /** Vuelve a `ruta`: retrocede si se llegó desde ahí; si no, la pone en lugar de la actual para no dejar una entrada repetida. */

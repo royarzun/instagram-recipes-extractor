@@ -6,6 +6,7 @@ import { Ajustes } from "./Ajustes.tsx";
 import { Ficha } from "./Ficha.tsx";
 import { Inicio } from "./Inicio.tsx";
 import { Tablero } from "./Tablero.tsx";
+import { leerRutaReceta } from "../comun/rutaCocinar.ts";
 import { llegar, rutaActual } from "./navegacion.ts";
 import { Icono } from "./piezas.tsx";
 import "./estilo.css";
@@ -20,16 +21,15 @@ function App() {
     history.scrollRestoration = "manual";
     // Cada pantalla recuerda dónde quedó, para volver al mismo lugar del mosaico.
     const alturas = new Map<string, number>();
-    let anterior = rutaActual(), yaAnimo = false;
+    let yaAnimo = false;
     // El gesto de volver de iOS ya trae su animación; no se suma otra.
     const pop = (e: PopStateEvent) => { yaAnimo = (e as { hasUAVisualTransition?: boolean }).hasUAVisualTransition ?? false; };
     const cambio = () => {
-      const nueva = rutaActual();
-      if (!llegar(anterior) || nueva === anterior) return;
+      const anterior = llegar(), nueva = rutaActual();
+      if (anterior === null) return;
       alturas.set(anterior, scrollY);
       // Una receta se abre desde arriba, salvo al volver de cocinarla.
       const desdeArriba = nueva.startsWith("/receta/") && !anterior.startsWith(`${nueva}/cocinar`);
-      anterior = nueva;
       const aplicar = () => { flushSync(() => setRuta(nueva)); scrollTo(0, desdeArriba ? 0 : alturas.get(nueva) ?? 0); };
       if (yaAnimo || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return aplicar();
       const t = document.startViewTransition(aplicar);
@@ -40,9 +40,9 @@ function App() {
     addEventListener("hashchange", cambio);
     return () => { removeEventListener("popstate", pop); removeEventListener("hashchange", cambio); };
   }, []);
-  // Las porciones elegidas van en la ruta de cocinar, para no perderlas al recargar ni al abrirla en otra pestaña.
-  const [, id, cocinar, porciones] = /^\/receta\/(\d+)(\/cocinar(?:\/(\d+(?:\.\d+)?))?)?$/.exec(ruta) ?? [];
-  if (id) return <main><Ficha key={id} id={id} cocinando={!!cocinar} porcionesRuta={Number(porciones) || null} /></main>;
+  // Las porciones y el paso van en la ruta de cocinar, para no perderlos al recargar ni al abrirla en otra pestaña.
+  const receta = leerRutaReceta(ruta);
+  if (receta) return <main><Ficha key={receta.id} {...receta} /></main>;
   const tablero = /^\/tablero\/(.+)$/.exec(ruta)?.[1];
   const actual = (a: string) => ruta === a || (a === "/" && ruta.startsWith("/tablero/"));
   return (

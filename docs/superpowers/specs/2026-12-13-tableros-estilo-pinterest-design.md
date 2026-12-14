@@ -120,9 +120,18 @@ Se mantienen las tres pestañas de abajo: Inicio, Agregar y Ajustes. La animaci�
 
 El modo cocina tiene su propia ruta, `#/receta/<id>/cocinar`, así que «atrás» regresa a la ficha, con el mismo scroll y las
 mismas porciones. Si la persona cambió las porciones, van al final de la ruta (`#/receta/<id>/cocinar/4`), para no perderlas
-al recargar o al abrirla en otra pestaña. Si hay temporizadores corriendo, la app pregunta antes de salir, sea con la flecha, «Terminar», Escape,
+al recargar o al abrirla en otra pestaña. Lo mismo pasa con el paso (`#/receta/<id>/cocinar/4/paso/7`). Además, el equipo
+recuerda por 12 horas en qué paso quedó cada receta: la ficha ofrece «Seguir en el paso 7» y «Desde el inicio», hasta que se
+toca «Terminar». Si hay temporizadores corriendo, la app pregunta antes de salir, sea con la flecha, «Terminar», Escape,
 «atrás» o al cerrar la página. Si la persona decide quedarse, sigue en el mismo paso y con los temporizadores andando. Cada
 entrada del historial guarda desde dónde se llegó (`navegacion.ts`), para que «Volver» funcione igual después de cocinar.
+
+Mientras se cocina:
+
+- **Ingredientes:** el clip cede espacio a la lista, hasta un cuarto de la pantalla. Si aun así no cabe, un botón dice cuántos
+  faltan («2 más ↓») y baja al tocarlo.
+- **Temporizadores:** tocar uno lleva a su paso. Ahí se ve la cuenta regresiva y se cancela con su propio botón.
+- **Alarma:** se repite cada 3 segundos hasta que se cierra el aviso, con un tope de 2 minutos. La página tiene que estar abierta.
 
 ## 3. Mosaico
 
