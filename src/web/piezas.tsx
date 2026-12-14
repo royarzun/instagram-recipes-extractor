@@ -14,6 +14,7 @@ const TRAZOS = {
   bajar: "M12 5v14M6 13l6 6 6-6",
   reloj: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M10 2.5h4",
   compartir: "M12 15V4M8 8l4-4 4 4M5 13v6h14v-6",
+  listo: "M5 12.5l4.5 4.5L19 7.5",
   mas: "M5 12h.01M12 12h.01M19 12h.01",
 } as const;
 

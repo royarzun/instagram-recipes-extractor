@@ -101,4 +101,6 @@ export interface Resumen {
   tableros: number[];
   /** Cuándo se agregó el post, en UTC ("2026-12-13 15:04:05"). */
   creado: string;
+  /** El último día que se cocinó («2026-12-14»), o null si nunca. */
+  cocinada: string | null;
 }

@@ -204,11 +204,14 @@ test("cocinadas: marcar, corregir y borrar cada vez", async () => {
   almacen.guardarRecetas(AAA, [normalizar(recetaIA(), []), normalizar(recetaIA({ titulo: "Sopa" }), [])]);
   const marcar = (cuerpo: unknown, ruta = "/api/recetas/1/cocinadas", metodo = "POST") => pedir(ruta, metodo, cuerpo);
   const leer = async (r: Response) => ((await r.json()) as RecetaGuardada).cocinadas;
+  const ultimas = () => almacen.resumenes().map((r) => r.cocinada);
 
+  assert.deepEqual(ultimas(), [null, null]);
   await marcar({ fecha: "2026-12-01", porciones: 4, nota: " menos sal " });
   assert.deepEqual(await leer(await marcar({ fecha: "2026-11-20", porciones: null, nota: null })), [
     { id: 1, fecha: "2026-12-01", porciones: 4, nota: "menos sal" }, { id: 2, fecha: "2026-11-20", porciones: null, nota: null }], "la más nueva primero, aunque se anote después");
   assert.deepEqual(almacen.receta(2)!.cocinadas, [], "la otra receta del post no cuenta");
+  assert.deepEqual(ultimas(), ["2026-12-01", null], "la biblioteca lleva la última fecha, no la última anotada");
 
   const mala = await marcar({ fecha: "2999-01-01", porciones: null, nota: null });
   assert.equal(mala.status, 400);
@@ -218,6 +221,7 @@ test("cocinadas: marcar, corregir y borrar cada vez", async () => {
   assert.deepEqual((await leer(await marcar({ fecha: "2026-12-02", porciones: 2, nota: null }, "/api/recetas/1/cocinadas/1", "PUT")))[0], { id: 1, fecha: "2026-12-02", porciones: 2, nota: null });
   for (const metodo of ["PUT", "DELETE"]) assert.equal((await marcar({ fecha: "2026-12-02", porciones: 2, nota: null }, "/api/recetas/2/cocinadas/1", metodo)).status, 404, "es de otra receta");
   assert.deepEqual((await leer(await pedir("/api/recetas/1/cocinadas/1", "DELETE"))).map((v) => v.id), [2]);
+  assert.deepEqual(ultimas(), ["2026-11-20", null], "al borrar la última, vuelve la anterior");
 });
 
 test("cocinadas: volver a generar no las pierde ni las pasa a otra receta", () => {

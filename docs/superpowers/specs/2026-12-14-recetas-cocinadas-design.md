@@ -2,8 +2,8 @@
 
 Fecha: 2026-12-14
 
-Issue: [#7](https://github.com/royarzun/instagram-recipes-extractor/issues/7). Está hecha la parte 1, marcar y guardar. Faltan los
-tableros «Cocinadas» y «Por probar», la marca sobre las fotos y el historial por fecha.
+Issue: [#7](https://github.com/royarzun/instagram-recipes-extractor/issues/7). Están hechas la parte 1, marcar y
+guardar, y la parte 2, los tableros y la marca sobre las fotos. Falta el historial por fecha.
 
 ## Cómo se marca
 
@@ -15,6 +15,17 @@ tableros «Cocinadas» y «Por probar», la marca sobre las fotos y el historial
 
 La hoja ignora los toques durante sus primeros 600 ms: el segundo toque de un doble toque en «Terminar» no debe marcar ni cerrar.
 Tampoco enfoca un campo al abrirse, para que no aparezca el teclado.
+
+## Dónde se ve
+
+- **Tablero «Cocinadas»:** la última cocinada primero. Incluye todo lo marcado, también lo que la IA no tomó por receta. Con la misma
+  fecha, primero la receta más nueva, porque de cada vez se guarda el día y no la hora.
+- **Tablero «Por probar»:** las recetas completas que nunca se han cocinado. Aparece desde que se marca la primera: antes serían
+  todas, igual que Inicio. Las incompletas no están, porque ya salen en «Para revisar».
+- **Marca en las fotos:** un visto en la esquina, en Inicio y en los tableros. Un lector de pantalla dice «Cocinada» después del título.
+
+Como los demás tableros automáticos, se calculan en el navegador (`src/comun/tableros.ts`) y no aparecen si están vacíos. Para eso,
+el resumen de cada receta lleva `cocinada`, el último día en que se cocinó o `null`.
 
 ## Datos
 

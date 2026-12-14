@@ -46,7 +46,7 @@ test("la foto es la elegida; si no, el final del último paso con clip", () => {
 
 const resumen = (id: number, mas: Partial<Resumen> = {}): Resumen => ({
   id, codigo: `C${id}`, titulo: `Receta ${id}`, clase: "receta", tipo_plato: "plato principal", ingrediente_principal: "pollo", dieta: [],
-  minutos: 30, miniatura: `/archivos/C${id}/01.jpg`, autor: null, busqueda: "", tableros: [], creado: "2026-01-01 12:00:00", ...mas,
+  minutos: 30, miniatura: `/archivos/C${id}/01.jpg`, autor: null, busqueda: "", tableros: [], creado: "2026-01-01 12:00:00", cocinada: null, ...mas,
 });
 const AHORA = new Date("2026-12-13T12:00:00Z");
 
@@ -69,6 +69,18 @@ test("tableros automáticos: cada regla, y vacíos fuera", () => {
   assert.deepEqual(ids("auto:revisar"), [3, 4]);
   assert.equal(t.find((x) => x.clave === "auto:sin-tablero"), undefined, "sin tableros propios no hay «Sin tablero»");
   assert.ok(t.every((x) => x.automatico));
+});
+
+test("«Cocinadas» empieza por la última, y «Por probar» aparece desde que se marca la primera", () => {
+  const ids = (recetas: Resumen[], clave: string) => tablerosDe(recetas, [], AHORA).find((x) => x.clave === clave)?.recetas.map((r) => r.id);
+  const nuevas = [resumen(1), resumen(2, { clase: "incompleta" }), resumen(3, { clase: "no_receta" })];
+  assert.equal(ids(nuevas, "auto:cocinadas"), undefined);
+  assert.equal(ids(nuevas, "auto:por-probar"), undefined, "sin nada cocinado sería lo mismo que Inicio");
+  const recetas = [...nuevas, resumen(4, { cocinada: "2026-11-30" }), resumen(5, { cocinada: "2026-12-12", clase: "incompleta" }), resumen(6, { cocinada: "2025-12-31", clase: "no_receta" }), resumen(7, { cocinada: "2026-11-30" })];
+  assert.deepEqual(ids(recetas, "auto:cocinadas"), [5, 4, 7, 6], "con la misma fecha, primero la más nueva; cuenta lo marcado aunque no sea receta");
+  assert.deepEqual(ids(recetas, "auto:por-probar"), [1], "ni las incompletas ni lo que no es receta");
+  assert.equal(ids(recetas.filter((r) => r.cocinada), "auto:por-probar"), undefined, "con todo cocinado no queda nada por probar");
+  assert.deepEqual(recetas.map((r) => r.id), [1, 2, 3, 4, 5, 6, 7], "no reordena la lista que recibe");
 });
 
 test("tableros propios: van primero, aunque estén vacíos, y activan «Sin tablero»", () => {

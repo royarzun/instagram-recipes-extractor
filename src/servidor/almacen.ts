@@ -204,7 +204,8 @@ export class Almacen {
 
   resumenes(): Resumen[] {
     return (this.#db.prepare(`SELECT r.id, coalesce(r.editada, r.original) datos, p.autor, p.miniatura, p.codigo, p.creado,
-      (SELECT json_group_array(tablero) FROM tablero_posts WHERE post = p.codigo) tableros FROM recetas r
+      (SELECT json_group_array(tablero) FROM tablero_posts WHERE post = p.codigo) tableros,
+      (SELECT max(fecha) FROM cocinadas WHERE receta = r.id) cocinada FROM recetas r
       JOIN posts p ON p.codigo = r.post ORDER BY p.orden DESC, r.id`).all() as Fila[]).map((f) => {
       const d: Receta = JSON.parse(f.datos);
       const portada = portadaDe(d);
@@ -212,7 +213,7 @@ export class Almacen {
         id: f.id, codigo: f.codigo, titulo: d.titulo, clase: d.clase, tipo_plato: d.tipo_plato, ingrediente_principal: d.ingrediente_principal, dieta: d.dieta,
         minutos: d.minutos.valor, autor: f.autor, miniatura: f.miniatura ? `/archivos/${f.codigo}/${portada ? nombreFoto(portada) : f.miniatura}` : null,
         busqueda: sinTildes([d.titulo, d.tipo_plato, d.ingrediente_principal, ...d.dieta, f.autor ?? "", ...d.ingredientes.map((i) => i.nombre)].join(" ")),
-        tableros: JSON.parse(f.tableros), creado: f.creado,
+        tableros: JSON.parse(f.tableros), creado: f.creado, cocinada: f.cocinada,
       };
     });
   }
