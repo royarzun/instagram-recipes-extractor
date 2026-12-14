@@ -9,6 +9,9 @@
 Ingredientes ordenados, pasos cortos y el momento del video en que se hace cada uno.<br>
 Corre en tu equipo, con el LLM que elijas.
 
+[![Pruebas](https://github.com/royarzun/instagram-recipes-extractor/actions/workflows/pruebas.yml/badge.svg)](https://github.com/royarzun/instagram-recipes-extractor/actions/workflows/pruebas.yml)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
+
 [Empezar](#empezar) · [En el celular](#en-el-celular) · [Configuración](#configuración) · [Cómo funciona](#cómo-funciona) · [Desarrollo](#desarrollo)
 
 </div>
