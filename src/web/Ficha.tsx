@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { mitadDe, nombreFoto, portadaDe } from "../comun/foto.ts";
 import { agrupar, textoCantidad } from "../comun/porciones.ts";
+import { leerRutaReceta, rutaCocinar, type RutaReceta } from "../comun/rutaCocinar.ts";
 import type { Ingrediente, RecetaGuardada, Resumen } from "../comun/receta.ts";
 import type { TableroPropio } from "../comun/tableros.ts";
 import { api, enCache, mensajeDe, useApi } from "./api.ts";
@@ -10,8 +11,9 @@ import { Editor } from "./Editor.tsx";
 import { Evaluar } from "./Evaluar.tsx";
 import { enlaceTablero } from "./FilaTableros.tsx";
 import { GuardarEn } from "./GuardarEn.tsx";
-import { rutaPrevia, volverA } from "./navegacion.ts";
+import { precisarRuta, rutaActual, rutaPrevia, volverA } from "./navegacion.ts";
 import { Foto, Icono, Play } from "./piezas.tsx";
+import { guardarProgreso, olvidarProgreso, progresoDe } from "./progreso.ts";
 
 /** Una fila de ingrediente: la cantidad en su columna, y "≈" si la calculó la IA. */
 export function FilaIngrediente({ i, factor }: { i: Ingrediente; factor: number }) {
@@ -30,9 +32,10 @@ const Volver = () => (
   }}><Icono de="volver" /></a>
 );
 
-export function Ficha({ id, cocinando, porcionesRuta }: { id: string; cocinando: boolean; porcionesRuta: number | null }) {
+export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta }: RutaReceta) {
   const { datos: r, setDatos, error, recargar } = useApi<RecetaGuardada>(`/recetas/${id}`);
-  const [porciones, setPorciones] = useState(porcionesRuta);
+  // Si quedó a medio cocinar, la ficha parte con las mismas porciones.
+  const [porciones, setPorciones] = useState(() => (cocinando ? porcionesRuta : progresoDe(id)?.porciones ?? null));
   // Al llegar a cocinar con «adelante», mandan las porciones de la ruta.
   if (cocinando && porciones !== porcionesRuta) setPorciones(porcionesRuta);
   const [paso, setPaso] = useState<number | null>(null);
@@ -58,7 +61,9 @@ export function Ficha({ id, cocinando, porcionesRuta }: { id: string; cocinando:
   const portada = momento ? archivo(nombreFoto(momento)) : post.miniatura && archivo(post.miniatura);
   const video = fuentes[(momento?.video ?? 1) - 1];
 
-  if (cocinando && d.pasos.length > 0) return <Cocina receta={d} factor={factor} archivo={archivo} fuentes={fuentes} salir={() => volverA(`/receta/${id}`)} />;
+  if (cocinando && d.pasos.length > 0) return <Cocina receta={d} factor={factor} archivo={archivo} fuentes={fuentes} pasoInicial={pasoRuta}
+    enPaso={(n) => { if (leerRutaReceta(rutaActual())?.cocinando) precisarRuta(rutaCocinar(id, porciones, n)); guardarProgreso(id, { paso: n, porciones }); }}
+    salir={() => volverA(`/receta/${id}`)} terminar={() => { olvidarProgreso(id); volverA(`/receta/${id}`); }} />;
   if (modo === "editar") return <Editor receta={d} archivo={archivo} salir={() => setModo("ver")} guardar={async (n) => { setDatos(await api<RecetaGuardada>(`/recetas/${id}`, "PUT", n)); setPorciones(null); setPaso(null); setModo("ver"); scrollTo(0, 0); }} />;
 
   const hacer = async (pregunta: string | null, f: () => Promise<unknown>, despues?: () => void) => {
@@ -69,6 +74,8 @@ export function Ficha({ id, cocinando, porcionesRuta }: { id: string; cocinando:
     () => api(`/posts/${post.codigo}/procesar`, "POST", { conVideo }), () => { location.hash = "/agregar"; });
   const estimados = d.ingredientes.some((i) => i.estimado) || (d.porciones.valor && d.porciones.estimado) || (d.minutos.valor && d.minutos.estimado);
 
+  const pendiente = progresoDe(id)?.paso ?? 1;
+  const seguirEn = pendiente <= d.pasos.length ? pendiente : 1;
   const enTableros = (propios ?? []).filter((t) => r.tableros.includes(t.id));
 
   return (
@@ -99,7 +106,9 @@ export function Ficha({ id, cocinando, porcionesRuta }: { id: string; cocinando:
         {d.dieta.length > 0 && <p className="autor">{d.dieta.join(", ")}</p>}
         {d.falta && d.clase !== "receta" && <p className="aviso"><b>Incompleta.</b> {d.falta}</p>}
         {aviso && <p className="aviso" role="alert">{aviso}</p>}
-        {d.pasos.length > 0 && <div className="cocinar-ya"><a className="boton fuerte ancho" href={`#/receta/${id}/cocinar${porciones ? `/${porciones}` : ""}`}>Cocinar</a></div>}
+        {d.pasos.length > 0 && <div className="cocinar-ya">
+          <a className="boton fuerte ancho" href={"#" + rutaCocinar(id, porciones, seguirEn)}>{seguirEn > 1 ? `Seguir en el paso ${seguirEn}` : "Cocinar"}</a>
+          {seguirEn > 1 && <a className="boton" href={"#" + rutaCocinar(id, porciones)}>Desde el inicio</a>}</div>}
         <section className="ingredientes">
           <div className="titular"><h2>Ingredientes</h2>
             {actual && <div className="porciones"><button aria-label="Una porción menos" disabled={actual <= 1} onClick={() => setPorciones(actual - 1)}>−</button>

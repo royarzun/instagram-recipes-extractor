@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { mitadDe, nombreFoto } from "../comun/foto.ts";
 import type { Receta } from "../comun/receta.ts";
 import { reloj, textoDuracion, tiemposEn } from "../comun/tiempos.ts";
@@ -30,9 +30,12 @@ function usePantallaEncendida(): boolean {
 
 const DESLIZ = 60;
 
-type Temporizador = { id: number; paso: number; segundos: number; fin: number; avisado: boolean };
+type Temporizador = { id: number; paso: number; segundos: number; fin: number };
 
-/** Temporizadores que siguen corriendo al cambiar de paso, con un pitido y vibración al terminar. */
+/** La alarma se repite hasta que la persona la cierra; pasado el tope queda solo el aviso en pantalla. */
+const CADA_CUANTO = 3_000, TOPE_ALARMA = 120_000;
+
+/** Temporizadores que siguen corriendo al cambiar de paso, con sonido y vibración al terminar. */
 function useTemporizadores() {
   const [lista, setLista] = useState<Temporizador[]>([]);
   const [ahora, setAhora] = useState(() => Date.now());
@@ -43,42 +46,83 @@ function useTemporizadores() {
     const t = setInterval(() => setAhora(Date.now()), 250);
     return () => clearInterval(t);
   }, [corriendo]);
+  const sonando = lista.filter((x) => x.fin <= ahora && ahora - x.fin < TOPE_ALARMA).map((x) => x.id).join();
   useEffect(() => {
-    const listos = lista.filter((x) => !x.avisado && x.fin <= ahora);
-    if (!listos.length) return;
-    navigator.vibrate?.([300, 150, 300, 150, 300]);
-    const ctx = audio.current;
-    if (ctx) for (let i = 0; i < 3; i++) {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.frequency.value = 880;
-      g.gain.setValueAtTime(0.25, ctx.currentTime + i * 0.4);
-      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.4 + 0.3);
-      o.connect(g).connect(ctx.destination);
-      o.start(ctx.currentTime + i * 0.4);
-      o.stop(ctx.currentTime + i * 0.4 + 0.3);
-    }
-    setLista((xs) => xs.map((x) => (listos.includes(x) ? { ...x, avisado: true } : x)));
-  }, [ahora, lista]);
+    if (!sonando) return;
+    const sonar = () => {
+      navigator.vibrate?.([300, 150, 300, 150, 300]);
+      const ctx = audio.current;
+      if (!ctx) return;
+      // El teléfono puede haber pausado el audio al bloquearse o con una llamada.
+      void ctx.resume().catch(() => {});
+      for (let i = 0; i < 6; i++) {
+        const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.2;
+        o.type = "triangle";
+        o.frequency.value = i % 2 ? 1175 : 880;
+        g.gain.setValueAtTime(0.6, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        o.connect(g).connect(ctx.destination);
+        o.start(t);
+        o.stop(t + 0.18);
+      }
+    };
+    sonar();
+    const t = setInterval(sonar, CADA_CUANTO);
+    return () => clearInterval(t);
+  }, [sonando]);
+  useEffect(() => () => { void audio.current?.close(); }, []);
   const poner = (paso: number, segundos: number) => {
     // El navegador solo deja sonar audio que se preparó con un toque.
     try { audio.current ??= new AudioContext(); void audio.current.resume(); } catch { /* sin audio, queda la vibración */ }
     setAhora(Date.now());
-    setLista((xs) => [...xs, { id: Date.now(), paso, segundos, fin: Date.now() + segundos * 1000, avisado: false }]);
+    setLista((xs) => [...xs, { id: Date.now(), paso, segundos, fin: Date.now() + segundos * 1000 }]);
   };
   const quitar = (id: number) => setLista((xs) => xs.filter((x) => x.id !== id));
   return { lista, ahora, poner, quitar };
 }
 
-export function Cocina({ receta, factor, fuentes, archivo, salir }: { receta: Receta; factor: number; fuentes: string[]; archivo: (n: string) => string; salir: () => void }) {
-  const [n, setN] = useState(0);
+/** Cuánto queda por ver bajo el borde de la instrucción: `null` si se ve todo; si no, cuántos ingredientes faltan. */
+function useOculto(ref: RefObject<HTMLElement | null>, n: number) {
+  const [oculto, setOculto] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const medir = () => {
+      if (el.scrollHeight - el.scrollTop - el.clientHeight <= 8) return setOculto(null);
+      // Falta el ingrediente cuya primera línea no se alcanza a leer: está bajo el borde o detrás del botón «más».
+      const borde = el.getBoundingClientRect().bottom - ALTO_MAS - 24;
+      setOculto([...el.querySelectorAll(".cantidades li")].filter((x) => x.getBoundingClientRect().top > borde).length);
+    };
+    medir();
+    const o = new ResizeObserver(medir);
+    o.observe(el);
+    for (const x of el.children) o.observe(x);
+    el.addEventListener("scroll", medir, { passive: true });
+    return () => { o.disconnect(); el.removeEventListener("scroll", medir); };
+  }, [ref, n]);
+  return oculto;
+}
+const ALTO_MAS = 48;
+
+type Props = {
+  receta: Receta; factor: number; fuentes: string[]; archivo: (n: string) => string;
+  pasoInicial: number; enPaso: (paso: number) => void; salir: () => void; terminar: () => void;
+};
+
+export function Cocina({ receta, factor, fuentes, archivo, pasoInicial, enPaso, salir, terminar }: Props) {
+  const [n, setN] = useState(() => Math.min(pasoInicial, receta.pasos.length) - 1);
+  const instruccion = useRef<HTMLDivElement>(null);
+  const oculto = useOculto(instruccion, n);
+  const enPasoRef = useRef(enPaso);
+  enPasoRef.current = enPaso;
+  useEffect(() => enPasoRef.current(n + 1), [n]);
   const encendida = usePantallaEncendida();
   const toque = useRef<{ x: number; y: number } | null>(null);
   const relojes = useTemporizadores();
   const salirRef = useRef(salir);
   salirRef.current = salir;
-  const corriendo = relojes.lista.some((t) => !t.avisado);
-  useEffect(() => (corriendo ? cuidarSalida("Hay temporizadores corriendo y se pierden al salir. ¿Salir igual?") : undefined), [corriendo]);
   const andando = relojes.lista.filter((t) => t.fin > relojes.ahora), terminados = relojes.lista.filter((t) => t.fin <= relojes.ahora);
+  const corriendo = andando.length > 0;
+  useEffect(() => (corriendo ? cuidarSalida("Hay temporizadores corriendo y se pierden al salir. ¿Salir igual?") : undefined), [corriendo]);
   const total = receta.pasos.length;
   const paso = receta.pasos[n]!;
   const tiempos = tiemposEn(paso.texto);
@@ -110,22 +154,27 @@ export function Cocina({ receta, factor, fuentes, archivo, salir }: { receta: Re
       <div className="arriba">
         <div><button className="redondo" aria-label="Volver a la receta" onClick={salir}><Icono de="volver" /></button><span className="cuenta">Paso {n + 1} de {total}</span></div>
         {!!andando.length && <ul className="relojes" aria-label="Temporizadores">{andando.map((t) => (
-          <li key={t.id}><button onClick={() => relojes.quitar(t.id)}
-            aria-label={`Temporizador del paso ${t.paso + 1}, quedan ${reloj((t.fin - relojes.ahora) / 1000)}. Tocar para cancelar`}>
+          <li key={t.id}><button onClick={() => setN(t.paso)}
+            aria-label={`Temporizador del paso ${t.paso + 1}, quedan ${reloj((t.fin - relojes.ahora) / 1000)}. Ir al paso`}>
             <Icono de="reloj" /><span>Paso {t.paso + 1}</span><b>{reloj((t.fin - relojes.ahora) / 1000)}</b></button></li>
         ))}</ul>}
       </div>
-      <div className="instruccion" key={n}>
+      <div className={oculto === null ? "instruccion" : "instruccion sigue"} key={n} ref={instruccion}>
         <p className="grande" aria-live="polite">{paso.texto}</p>
         {paso.estimado && <p className="nota">Paso agregado por la IA: no aparece en el post.</p>}
         {!!tiempos.length && <div className="poner-relojes">{tiempos.map((t) => {
-          const ya = relojes.lista.some((x) => x.paso === n && x.segundos === t.segundos && x.fin > relojes.ahora);
-          return <button key={t.segundos} className="poner-reloj" disabled={ya} onClick={() => relojes.poner(n, t.segundos)}>
-            <Icono de="reloj" />{ya ? "Corriendo" : `Poner ${textoDuracion(t.segundos)}`}</button>;
+          const ya = andando.find((x) => x.paso === n && x.segundos === t.segundos);
+          if (ya) return <div key={t.segundos} className="reloj-puesto"><Icono de="reloj" /><b>{reloj((ya.fin - relojes.ahora) / 1000)}</b>
+            <button aria-label={`Cancelar el temporizador de ${textoDuracion(t.segundos)}`} onClick={() => relojes.quitar(ya.id)}>Cancelar</button></div>;
+          return <button key={t.segundos} className="poner-reloj" onClick={() => relojes.poner(n, t.segundos)}>
+            <Icono de="reloj" />Poner {textoDuracion(t.segundos)}</button>;
         })}</div>}
         {!!paso.ingredientes.length && <ul className="cantidades">{paso.ingredientes.map((i) => receta.ingredientes[i] && <FilaIngrediente key={i} i={receta.ingredientes[i]} factor={factor} />)}</ul>}
         {!encendida && n === 0 && <p className="nota">La pantalla puede apagarse sola: este navegador no permite evitarlo aquí.</p>}
       </div>
+      {oculto !== null && <button className="mas" aria-label={oculto ? `Ver ${oculto} ${oculto === 1 ? "ingrediente" : "ingredientes"} más` : "Ver el resto del paso"}
+        onClick={() => { const el = instruccion.current!; el.scrollBy({ top: Math.max(el.clientHeight - ALTO_MAS * 1.5, el.clientHeight / 2), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }}>
+        {oculto ? `${oculto} más` : "Sigue"}<Icono de="bajar" /></button>}
       <div className="abajo">
         {!!terminados.length && <ul className="listos" aria-label="Temporizadores terminados">{terminados.map((t) => (
           <li key={t.id}><Icono de="reloj" /><p role="alert"><b>Paso {t.paso + 1}: ¡listo!</b> <small>{textoDuracion(t.segundos)}</small></p>
@@ -134,7 +183,7 @@ export function Cocina({ receta, factor, fuentes, archivo, salir }: { receta: Re
         ))}</ul>}
         <div className="avance" aria-hidden="true">{receta.pasos.map((_, i) => <i key={i} className={i <= n ? "hecho" : ""} />)}</div>
         <button className="redondo" aria-label="Anterior" disabled={n === 0} onClick={() => mover(-1)}><Icono de="volver" /></button>
-        {n < total - 1 ? <button className="fuerte" onClick={() => mover(1)}>Siguiente<Icono de="seguir" /></button> : <button className="fuerte" onClick={salir}>Terminar</button>}</div>
+        {n < total - 1 ? <button className="fuerte" onClick={() => mover(1)}>Siguiente<Icono de="seguir" /></button> : <button className="fuerte" onClick={terminar}>Terminar</button>}</div>
     </section>
   );
 }

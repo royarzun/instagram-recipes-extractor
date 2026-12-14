@@ -140,6 +140,8 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 .datos { display: flex; gap: 24px; margin: 16px 0; font-size: .85rem; color: var(--suave); }
 .datos b { display: block; font-size: 1.3rem; line-height: 1.15; font-weight: 700; color: var(--tinta); }
 .cocinar-ya { position: fixed; z-index: 4; inset: auto 0 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--fondo) 35%); }
+.cocinar-ya { display: flex; flex-wrap: wrap; gap: 8px; }
+.cocinar-ya .ancho { flex: 1; width: auto; white-space: nowrap; }
 .cocinar-ya .boton { min-height: 52px; font-size: 1.05rem; }
 .ingredientes { margin-top: 28px; }
 .titular { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
@@ -170,9 +172,10 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 .tira .activo .texto { font-size: 1.1rem; padding-bottom: 12px; }
 
 /* Cocinar: el mismo marco de la receta, con un paso a la vez y la letra más grande para leer de lejos */
-.cocina { position: fixed; inset: 0; z-index: 10; background: var(--fondo); display: grid; grid-template: minmax(0, 1fr) auto auto / 100%; overscroll-behavior: none; touch-action: pan-y; }
+.cocina { position: fixed; inset: 0; z-index: 10; background: var(--fondo); display: grid; grid-template: 1fr minmax(0, auto) auto / 100%; overscroll-behavior: none; touch-action: pan-y; }
 .cocina .escena, .cocina .arriba { grid-area: 1 / 1; margin: calc(8px + env(safe-area-inset-top)) 8px 0; }
-.cocina .escena { min-height: 0; border-radius: 24px; overflow: hidden; cursor: pointer; background: var(--gris); }
+/* El clip cede espacio a los ingredientes, hasta un cuarto de la pantalla. Sin el «contain», su tamaño propio mandaría. */
+.cocina .escena { contain: size; min-height: 25dvh; border-radius: 24px; overflow: hidden; cursor: pointer; background: var(--gris); }
 .cocina .escena > * { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cocina .arriba { z-index: 1; align-self: start; padding: 12px 12px 0; display: grid; gap: 10px; pointer-events: none; }
 .cocina .arriba button { pointer-events: auto; }
@@ -180,12 +183,17 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 .cocina .arriba .redondo { background: #fff; color: #111; }
 .cuenta, .relojes button { background: rgb(0 0 0 / .6); color: #fff; font-weight: 600; font-size: .95rem; }
 .cuenta { padding: 8px 16px; border-radius: 99px; }
-.instruccion { padding: 16px 16px 8px; max-height: 46dvh; overflow: auto; animation: entra .3s cubic-bezier(.2, .8, .2, 1); }
+.instruccion { grid-area: 2 / 1; min-height: 0; padding: 16px 16px 8px; overflow: auto; animation: entra .3s cubic-bezier(.2, .8, .2, 1); }
 @keyframes entra { from { opacity: 0; translate: 24px 0; } }
 .grande { font-weight: 700; font-size: clamp(1.65rem, 7vw, 2.75rem); line-height: 1.15; letter-spacing: -.02em; margin: 0; text-wrap: pretty; }
 .instruccion .cantidades { margin-top: 10px; font-size: 1.125rem; }
+/* Que «½ cucharadita» quepa en una línea: así entran más ingredientes. */
+.instruccion .cantidades li:not(.sin-cantidad) { grid-template-columns: minmax(7.2em, 34%) 1fr; gap: 10px; }
 .nota { color: var(--suave); font-size: .95rem; }
-.cocina .abajo { display: flex; flex-wrap: wrap; gap: 12px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); }
+.instruccion.sigue { mask-image: linear-gradient(#000 calc(100% - 76px), transparent calc(100% - 20px)); }
+.mas { grid-area: 2 / 1; align-self: end; justify-self: center; z-index: 1; min-height: 44px; padding-block: 6px; }
+.mas .icono { width: 20px; height: 20px; }
+.cocina .abajo { grid-row: 3; display: flex; flex-wrap: wrap; gap: 12px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); }
 .avance { flex: 0 0 100%; display: flex; gap: 3px; }
 .avance i { flex: 1; height: 4px; border-radius: 4px; background: var(--linea); }
 .avance .hecho { background: var(--accion); }
@@ -198,8 +206,9 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 .sin-video .grande { font-size: clamp(2.2rem, 9.5vw, 3.75rem); line-height: 1.08; }
 
 /* Temporizadores */
-.relojes { display: flex; flex-wrap: wrap; gap: 8px; }
-.relojes button { min-height: 40px; padding: 4px 14px 4px 10px; gap: 6px; }
+/* Errarle por poco a un temporizador no debe cambiar de paso. */
+.relojes { display: flex; flex-wrap: wrap; gap: 8px; pointer-events: auto; }
+.relojes button { min-height: 48px; padding: 4px 14px 4px 10px; gap: 6px; }
 .relojes button .icono { width: 18px; height: 18px; }
 .relojes b { font-variant-numeric: tabular-nums; }
 /* Un temporizador que terminó es lo más visible de la pantalla: barra ancha, en el color de la acción principal. */
@@ -216,7 +225,9 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
 @media (max-width: 359px) { .listos { padding-left: 14px; } .listos li > .icono { display: none; } .listos b { font-size: 1.1rem; } .cocina .abajo .listos button:not(.redondo) { padding-inline: 12px; } }
 .listos :focus-visible { outline-color: currentColor; outline-offset: -4px; }
 .poner-relojes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.poner-reloj .icono { width: 20px; height: 20px; }
+.poner-reloj .icono, .reloj-puesto > .icono { width: 20px; height: 20px; }
+.reloj-puesto { display: flex; align-items: center; gap: 8px; }
+.reloj-puesto b { min-width: 3.2em; font-size: 1.5rem; line-height: 1; font-variant-numeric: tabular-nums; }
 
 /* Agregar y editar */
 .casilla { display: flex; gap: 14px; align-items: flex-start; margin: 18px 0; }
@@ -283,7 +294,7 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
   .portada { position: sticky; top: 24px; height: min(calc(100vh - 48px), 720px); margin: 0; align-self: start; }
   .cuerpo { padding: 8px 0 0; }
   .cocinar-ya { position: static; background: none; padding: 0; margin-top: 8px; }
-  .cocinar-ya .ancho { width: auto; padding-inline: 44px; }
+  .cocinar-ya .ancho { flex: none; padding-inline: 44px; }
   .preparacion { padding: 56px 0 0; }
   .tira { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 28px 20px; margin-top: 20px; }
   .tira button, .tira li > div, .tira .activo button { grid-template-columns: 1fr; gap: 10px; align-items: start; }
@@ -294,11 +305,12 @@ summary { cursor: pointer; padding: 16px 0; font-weight: 600; }
   .cocina .escena, .cocina .arriba { margin: 0; }
   .cocina .escena { grid-row: 1 / -1; }
   .cocina .instruccion { grid-area: 1 / 2; align-self: center; max-height: 100%; padding: 8px 0 24px; }
+  .cocina .mas { grid-area: 1 / 2; }
   .cocina .abajo { grid-area: 2 / 2; padding: 10px 0 0; }
   .grande { font-size: clamp(2rem, 3.4vw, 2.75rem); }
   .sin-video { grid-template: auto minmax(0, 1fr) auto / 100%; }
   .sin-video .arriba { padding: 12px 0 0; }
-  .sin-video .instruccion { grid-area: 2 / 1; }
+  .sin-video .instruccion, .sin-video .mas { grid-area: 2 / 1; }
   .sin-video .abajo { grid-area: 3 / 1; }
 }
 
