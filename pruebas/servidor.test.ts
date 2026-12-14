@@ -475,11 +475,13 @@ test("compras: marcar lo que se tiene, sumar a la lista, comprar y vaciar", asyn
 
   assert.deepEqual(await lista("PUT", { clave: huevo, comprado: true }), [["Sopa", { [huevo]: "comprado" }], ["Tortilla", { [huevo]: "tengo" }]]);
   assert.deepEqual(await lista("PUT", { clave: queso, comprado: true }), [["Sopa", { [huevo]: "comprado", [queso]: "comprado" }], ["Tortilla", { [huevo]: "tengo", [queso]: "comprado" }]]);
+  assert.deepEqual((await cambiar(2, { marcas: { [huevo]: null } })).marcas, { [queso]: "comprado" });
+  assert.deepEqual((await cambiar(2, { marcas: { [huevo]: "comprado" } })).marcas, { [huevo]: "comprado", [queso]: "comprado" }, "deshacer devuelve lo comprado como comprado");
   assert.deepEqual(await lista("DELETE"), []);
   assert.deepEqual(almacen.receta(2)!.compra, { enLista: false, porciones: 6, marcas: { [huevo]: "tengo", [queso]: "tengo" } }, "la receta recuerda lo comprado");
 
   assert.equal((await pedir("/api/recetas/99/compra", "PUT", {})).status, 404);
-  assert.equal((await pedir("/api/recetas/1/compra", "PUT", { marcas: { x: "comprado" } })).status, 400);
+  assert.equal((await pedir("/api/recetas/1/compra", "PUT", { marcas: { x: "quizás" } })).status, 400);
   assert.equal((await pedir("/api/recetas/1/compra", "PUT", { porciones: 0 })).status, 400);
 });
 

@@ -72,5 +72,6 @@ export function useAlTiro<T>(datos: T | null, setDatos: Dispatch<SetStateAction<
       finally { if (!--pendientes.current) setDatos(confirmado.current); }
     });
   };
-  return { error, alTiro };
+  const olvidarError = useCallback(() => setError(null), []);
+  return { error, alTiro, olvidarError };
 }

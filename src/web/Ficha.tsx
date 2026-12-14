@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { mitadDe, nombreFoto, portadaDe } from "../comun/foto.ts";
-import { cambiarCompra, claveDe, type CambioCompra } from "../comun/compras.ts";
+import { cambiarCompra, type CambioCompra } from "../comun/compras.ts";
 import { agrupar, textoCantidad } from "../comun/porciones.ts";
 import { leerRutaReceta, rutaCocinar, type RutaReceta } from "../comun/rutaCocinar.ts";
 import type { Ingrediente, RecetaGuardada, Resumen } from "../comun/receta.ts";
@@ -9,7 +9,7 @@ import { api, enCache, mensajeDe, useAlTiro, useApi } from "./api.ts";
 import { Clip } from "./Clip.tsx";
 import { Cocina } from "./Cocina.tsx";
 import { AnotarCocinada, Cocinadas, type Anotando } from "./Cocinadas.tsx";
-import { CuantoFalta, FaltaComprar, IngredienteMarcable } from "./Compras.tsx";
+import { BotonQueFalta, QueFalta } from "./Compras.tsx";
 import { Editor } from "./Editor.tsx";
 import { Evaluar } from "./Evaluar.tsx";
 import { enlaceTablero } from "./FilaTableros.tsx";
@@ -39,7 +39,7 @@ const Volver = () => (
 export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta }: RutaReceta) {
   const { datos: r, setDatos, error, recargar } = useApi<RecetaGuardada>(`/recetas/${id}`);
   // Si quedó a medio cocinar, la ficha parte con las mismas porciones.
-  const { error: errorCompra, alTiro } = useAlTiro(r, setDatos);
+  const { error: errorCompra, alTiro, olvidarError } = useAlTiro(r, setDatos);
   const [porciones, setPorciones] = useState(() => (cocinando ? porcionesRuta : progresoDe(id)?.porciones ?? null));
   // Al llegar a cocinar con «adelante», mandan las porciones de la ruta.
   if (cocinando && porciones !== porcionesRuta) setPorciones(porcionesRuta);
@@ -48,6 +48,7 @@ export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta 
   const [modo, setModo] = useState<"ver" | "editar">("ver");
   const [aviso, setAviso] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [viendoFalta, setViendoFalta] = useState(false);
   const [anotando, setAnotando] = useState<Anotando | null>(null);
   const { datos: propios, error: errorTableros, recargar: recargarTableros } = useApi<TableroPropio[]>("/tableros");
   if (!r) {
@@ -60,7 +61,9 @@ export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta 
   const { datos: d, post } = r;
   const archivo = (n: string) => `/archivos/${post.codigo}/${n}`;
   const base = d.porciones.valor;
-  const actual = porciones ?? base;
+  // Si está en la lista de compra, la ficha parte con esas porciones, para no mostrar otras cantidades. Al cocinar mandan las de la ruta.
+  const elegidas = porciones ?? (!cocinando && r.compra.enLista ? r.compra.porciones : null);
+  const actual = elegidas ?? base;
   const factor = base && actual ? actual / base : 1;
   const fuentes = post.videos.map(archivo);
   const momento = portadaDe(d);
@@ -115,23 +118,20 @@ export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta 
         {d.falta && d.clase !== "receta" && <p className="aviso"><b>Incompleta.</b> {d.falta}</p>}
         {aviso && <p className="aviso" role="alert">{aviso}</p>}
         {d.pasos.length > 0 && <div className="cocinar-ya">
-          <a className="boton fuerte ancho" href={"#" + rutaCocinar(id, porciones, seguirEn)}>{seguirEn > 1 ? `Seguir en el paso ${seguirEn}` : "Cocinar"}</a>
-          {seguirEn > 1 && <a className="boton" href={"#" + rutaCocinar(id, porciones)}>Desde el inicio</a>}</div>}
+          <a className="boton fuerte ancho" href={"#" + rutaCocinar(id, elegidas, seguirEn)}>{seguirEn > 1 ? `Seguir en el paso ${seguirEn}` : "Cocinar"}</a>
+          {seguirEn > 1 && <a className="boton" href={"#" + rutaCocinar(id, elegidas)}>Desde el inicio</a>}</div>}
         {(d.clase !== "no_receta" || d.pasos.length > 0) && <Cocinadas veces={r.cocinadas} anotar={setAnotando} />}
         <section className="ingredientes">
           <div className="titular"><h2>Ingredientes</h2>
             {actual && <div className="porciones"><button aria-label="Una porción menos" disabled={actual <= 1} onClick={() => setPorciones(actual - 1)}>−</button>
               <span aria-live="polite"><b>{actual}</b> {actual === 1 ? "porción" : "porciones"}</span>
               <button aria-label="Una porción más" onClick={() => setPorciones(actual + 1)}>+</button></div>}</div>
-          {d.clase !== "no_receta" && <CuantoFalta receta={r} cambiar={cambiar} />}
+          {d.clase !== "no_receta" && <BotonQueFalta receta={r} error={viendoFalta ? null : errorCompra} abrir={() => { olvidarError(); setViendoFalta(true); }} />}
           {agrupar(d.ingredientes).map(({ grupo, items }, n, todos) => (
             <div key={n} className="grupo">{(grupo || todos.length > 1) && <h3>{grupo ?? "Otros"}</h3>}
-              <ul className={`cantidades ${d.clase === "no_receta" ? "" : "marcables"}`}>{items.map((i, k) => d.clase === "no_receta" ? <FilaIngrediente key={k} i={i} factor={factor} />
-                : <IngredienteMarcable key={k} i={i} factor={factor} tengo={!!r.compra.marcas[claveDe(i.nombre)]} marcar={(clave, tengo) => cambiar({ marcas: { [clave]: tengo ? "tengo" : null } })} />)}</ul></div>
+              <ul className="cantidades">{items.map((i, k) => <FilaIngrediente key={k} i={i} factor={factor} />)}</ul></div>
           ))}
           {estimados && <p className="leyenda">≈ No aparece en el post: lo calculó la IA.{d.porciones.valor && d.porciones.estimado ? " Las porciones también." : ""}</p>}
-          {errorCompra && <p className="aviso" role="alert">{errorCompra}</p>}
-          {d.clase !== "no_receta" && <FaltaComprar receta={r} porciones={actual} cambiar={cambiar} />}
         </section>
         <Nutricional receta={r} cambiada={setDatos} />
       </div>
@@ -167,6 +167,7 @@ export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta 
         </details>
       </section>
       {anotando && <AnotarCocinada id={id} que={anotando} porciones={actual} cerrar={() => setAnotando(null)} listo={(n) => { setDatos(n); setAnotando(null); }} />}
+      {viendoFalta && <QueFalta receta={r} porciones={actual} error={errorCompra} cambiar={cambiar} cerrar={() => { olvidarError(); setViendoFalta(false); }} />}
       {guardando && <GuardarEn codigo={post.codigo} marcados={r.tableros} cerrar={() => setGuardando(false)}
         cambiado={(tableros) => { setDatos((d) => d && { ...d, tableros }); void recargarTableros(); }} />}
     </article>
