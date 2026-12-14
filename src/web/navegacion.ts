@@ -15,7 +15,8 @@ let indice = lugar()!.indice;
 let actual = rutaActual();
 let guardia: (() => boolean) | null = null;
 
-function puedeSalir() {
+/** Hace la pregunta de `cuidarSalida`, si hay una. Si la persona acepta, no se le vuelve a preguntar. */
+export function puedeSalir() {
   if (guardia && !guardia()) return false;
   guardia = null;
   return true;

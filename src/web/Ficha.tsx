@@ -11,7 +11,7 @@ import { Editor } from "./Editor.tsx";
 import { Evaluar } from "./Evaluar.tsx";
 import { enlaceTablero } from "./FilaTableros.tsx";
 import { GuardarEn } from "./GuardarEn.tsx";
-import { precisarRuta, rutaActual, rutaPrevia, volverA } from "./navegacion.ts";
+import { precisarRuta, puedeSalir, rutaActual, rutaPrevia, volverA } from "./navegacion.ts";
 import { Foto, Icono, Play } from "./piezas.tsx";
 import { guardarProgreso, olvidarProgreso, progresoDe } from "./progreso.ts";
 
@@ -62,8 +62,9 @@ export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta 
   const video = fuentes[(momento?.video ?? 1) - 1];
 
   if (cocinando && d.pasos.length > 0) return <Cocina receta={d} factor={factor} archivo={archivo} fuentes={fuentes} pasoInicial={pasoRuta}
-    enPaso={(n) => { if (leerRutaReceta(rutaActual())?.cocinando) precisarRuta(rutaCocinar(id, porciones, n)); guardarProgreso(id, { paso: n, porciones }); }}
-    salir={() => volverA(`/receta/${id}`)} terminar={() => { olvidarProgreso(id); volverA(`/receta/${id}`); }} />;
+    relojesIniciales={progresoDe(id)?.relojes ?? []}
+    guardar={(n, relojes) => { if (leerRutaReceta(rutaActual())?.cocinando) precisarRuta(rutaCocinar(id, porciones, n)); guardarProgreso(id, { paso: n, porciones, relojes }); }}
+    salir={() => volverA(`/receta/${id}`)} terminar={() => { if (!puedeSalir()) return; olvidarProgreso(id); volverA(`/receta/${id}`); }} />;
   if (modo === "editar") return <Editor receta={d} archivo={archivo} salir={() => setModo("ver")} guardar={async (n) => { setDatos(await api<RecetaGuardada>(`/recetas/${id}`, "PUT", n)); setPorciones(null); setPaso(null); setModo("ver"); scrollTo(0, 0); }} />;
 
   const hacer = async (pregunta: string | null, f: () => Promise<unknown>, despues?: () => void) => {
