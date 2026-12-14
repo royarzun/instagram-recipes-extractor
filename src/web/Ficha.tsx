@@ -13,6 +13,7 @@ import { Evaluar } from "./Evaluar.tsx";
 import { enlaceTablero } from "./FilaTableros.tsx";
 import { GuardarEn } from "./GuardarEn.tsx";
 import { precisarRuta, puedeSalir, rutaActual, rutaPrevia, volverA } from "./navegacion.ts";
+import { Nutricional } from "./Nutricional.tsx";
 import { Foto, Icono, Play } from "./piezas.tsx";
 import { guardarProgreso, olvidarProgreso, progresoDe } from "./progreso.ts";
 
@@ -124,6 +125,7 @@ export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta 
           ))}
           {estimados && <p className="leyenda">≈ No aparece en el post: lo calculó la IA.{d.porciones.valor && d.porciones.estimado ? " Las porciones también." : ""}</p>}
         </section>
+        <Nutricional receta={r} cambiada={setDatos} />
       </div>
       </div>
       <section className="preparacion">

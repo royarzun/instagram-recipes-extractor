@@ -5,12 +5,12 @@ import type { RecetaGuardada, Resumen } from "../comun/receta.ts";
 const cache = new Map<string, unknown>();
 export const enCache = <T,>(ruta: string) => (cache.get(ruta) as T | undefined) ?? null;
 
-/** Crear un tablero, guardar un post en tableros o anotar que se cocinó no cambia el resto de las recetas: se parcha el caché en vez de vaciarlo, para que Inicio no vuelva a cargar. */
+/** Crear un tablero, guardar un post en tableros, anotar que se cocinó o calcular la nutrición no cambia el resto de las recetas: se parcha el caché en vez de vaciarlo, para que Inicio no vuelva a cargar. */
 function parchar(ruta: string, metodo: string, cuerpo: unknown, datos: unknown) {
-  const cocinada = /^(\/recetas\/\d+)\/cocinadas\b/.exec(ruta)?.[1];
-  if (cocinada) {
+  const deReceta = /^(\/recetas\/\d+)\/(?:cocinadas|nutricion)\b/.exec(ruta)?.[1];
+  if (deReceta) {
     const { id, cocinadas } = datos as RecetaGuardada, todas = enCache<Resumen[]>("/recetas");
-    cache.set(cocinada, datos);
+    cache.set(deReceta, datos);
     if (todas) cache.set("/recetas", todas.map((r) => (r.id === id ? { ...r, cocinada: cocinadas[0]?.fecha ?? null } : r)));
     return true;
   }

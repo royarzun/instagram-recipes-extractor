@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Cocinada } from "./cocinadas.ts";
+import type { Nutricion } from "./nutricion.ts";
 
 export const TIPOS_PLATO = ["desayuno", "entrada", "plato principal", "ensalada", "sopa", "acompañamiento", "pan y masas",
   "postre", "snack", "salsa", "bebida", "otro"] as const;
@@ -91,7 +92,9 @@ export const META = { proporcion: 0.8, minimo: 10, modelos: 2 } as const;
 
 export interface RecetaGuardada { id: number; editada: boolean; datos: Receta; post: Post; modelo: string | null; evaluacion: Evaluacion; tableros: number[];
   /** De la más nueva a la más antigua. */
-  cocinadas: Cocinada[] }
+  cocinadas: Cocinada[];
+  /** null si no se ha calculado, o si después cambiaron los ingredientes. */
+  nutricion: Nutricion | null }
 
 /** Versión corta para la biblioteca. */
 export interface Resumen {

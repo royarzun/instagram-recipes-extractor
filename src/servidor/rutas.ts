@@ -8,6 +8,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { DatosCocinada } from "../comun/cocinadas.ts";
+import { sePuedeCalcular } from "../comun/nutricion.ts";
 import { CambioEvaluacion, META, Receta } from "../comun/receta.ts";
 import { NombreRepetido, type Almacen } from "./almacen.ts";
 import type { Cola } from "./cola.ts";
@@ -22,7 +23,7 @@ interface Partes { almacen: Almacen; cola: Cola; proveedores: Proveedor[]; video
 const TIPOS: Record<string, string> = { ".mp4": "video/mp4", ".jpg": "image/jpeg", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".png": "image/png", ".woff2": "font/woff2" };
 
-const falla = (status: 400 | 401 | 403 | 404 | 409, message: string) => new HTTPException(status, { message });
+const falla = (status: 400 | 401 | 403 | 404 | 409 | 502, message: string) => new HTTPException(status, { message });
 const iguales = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 
 /** Sirve un archivo con rangos: Safari no reproduce ni salta en un video sin ellos. */
@@ -122,6 +123,13 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
     const { id } = receta(c);
     almacen.restaurarReceta(id);
     return c.json(almacen.receta(id));
+  });
+
+  app.post("/api/recetas/:id/nutricion", async (c) => {
+    const { id, datos } = receta(c);
+    if (!sePuedeCalcular(datos)) throw falla(400, "Para calcularla, la receta necesita ingredientes y número de porciones.");
+    try { await cola.calcularNutricion(id); } catch (e) { throw falla(502, e instanceof Error ? e.message : String(e)); }
+    return c.json(receta(c));
   });
 
   app.get("/api/cocinadas", (c) => c.json(almacen.cocinadas()));
