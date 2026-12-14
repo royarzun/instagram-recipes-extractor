@@ -291,6 +291,17 @@ sobre esa carpeta. No necesita LLM ni Instagram, y es lo que se usa para las cap
 [`src/servidor/llm/index.ts`](src/servidor/llm/index.ts). Si no, implementa la interfaz de
 [`proveedor.ts`](src/servidor/llm/proveedor.ts).
 
+**Comparar modelos.** Antes de cambiar de LLM en **Ajustes**, puedes ver cómo le va con los posts que ya tienes. El script los
+vuelve a procesar con otro modelo, sin tocar la base, y los compara con lo guardado: formato, tiempo, clase, ingredientes en
+común, pasos y solape de los clips. Úsalo sobre una copia:
+
+```sh
+cp -R datos /tmp/datos-comparar
+RECETAS_DATOS=/tmp/datos-comparar node scripts/comparar.ts --proveedor ollama --modelo qwen2.5vl:7b --json resultado.json
+```
+
+Coincidir con la referencia no garantiza que la receta esté bien; para eso está «¿Salió bien?» en cada receta.
+
 Antes de proponer un cambio, revisa las [decisiones de diseño](docs/diseno.md) y comprueba que pasen `npm test` y
 `npm run tipos`.
 
