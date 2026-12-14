@@ -197,6 +197,8 @@ capturas se ve la acción, y la app convierte esos números en un clip.
 Si desmarcas **Analizar siempre el video**, primero prueba solo con el texto y usa el video si faltan datos. Es más rápido y
 gasta menos.
 
+Las decisiones detrás de esto, lo medido y lo aprendido están en el [caso de estudio](docs/caso-de-estudio.md).
+
 ### Qué sale de tu equipo
 
 | | Se envía al LLM que elegiste |
