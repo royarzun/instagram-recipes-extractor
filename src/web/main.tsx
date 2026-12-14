@@ -1,16 +1,15 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/bricolage-grotesque/standard.css";
 import { Agregar } from "./Agregar.tsx";
 import { Ajustes } from "./Ajustes.tsx";
 import { Ficha } from "./Ficha.tsx";
 import { Inicio } from "./Inicio.tsx";
 import { Tablero } from "./Tablero.tsx";
-import { Icono, recordarRuta } from "./piezas.tsx";
+import { llegar, rutaActual } from "./navegacion.ts";
+import { Icono } from "./piezas.tsx";
 import "./estilo.css";
 
-const rutaActual = () => location.hash.slice(1) || "/";
 /** Un enlace mal codificado (p. ej. %E0%A4%A) no debe tumbar la app: se usa tal cual. */
 const decodificar = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 const PESTANAS = [["/", "Inicio", "recetas"], ["/agregar", "Agregar", "agregar"], ["/ajustes", "Ajustes", "ajustes"]] as const;
@@ -26,10 +25,12 @@ function App() {
     const pop = (e: PopStateEvent) => { yaAnimo = (e as { hasUAVisualTransition?: boolean }).hasUAVisualTransition ?? false; };
     const cambio = () => {
       const nueva = rutaActual();
+      if (!llegar(anterior) || nueva === anterior) return;
       alturas.set(anterior, scrollY);
-      recordarRuta(anterior);
+      // Una receta se abre desde arriba, salvo al volver de cocinarla.
+      const desdeArriba = nueva.startsWith("/receta/") && !anterior.startsWith(`${nueva}/cocinar`);
       anterior = nueva;
-      const aplicar = () => { flushSync(() => setRuta(nueva)); scrollTo(0, nueva.startsWith("/receta/") ? 0 : alturas.get(nueva) ?? 0); };
+      const aplicar = () => { flushSync(() => setRuta(nueva)); scrollTo(0, desdeArriba ? 0 : alturas.get(nueva) ?? 0); };
       if (yaAnimo || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return aplicar();
       const t = document.startViewTransition(aplicar);
       t.ready.catch(() => { /* se salta la animación, no el cambio */ });
@@ -39,8 +40,9 @@ function App() {
     addEventListener("hashchange", cambio);
     return () => { removeEventListener("popstate", pop); removeEventListener("hashchange", cambio); };
   }, []);
-  const id = /^\/receta\/(\d+)$/.exec(ruta)?.[1];
-  if (id) return <main><Ficha key={id} id={id} /></main>;
+  // Las porciones elegidas van en la ruta de cocinar, para no perderlas al recargar ni al abrirla en otra pestaña.
+  const [, id, cocinar, porciones] = /^\/receta\/(\d+)(\/cocinar(?:\/(\d+(?:\.\d+)?))?)?$/.exec(ruta) ?? [];
+  if (id) return <main><Ficha key={id} id={id} cocinando={!!cocinar} porcionesRuta={Number(porciones) || null} /></main>;
   const tablero = /^\/tablero\/(.+)$/.exec(ruta)?.[1];
   const actual = (a: string) => ruta === a || (a === "/" && ruta.startsWith("/tablero/"));
   return (

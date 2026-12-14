@@ -4,6 +4,7 @@ import type { Receta } from "../comun/receta.ts";
 import { reloj, textoDuracion, tiemposEn } from "../comun/tiempos.ts";
 import { Clip } from "./Clip.tsx";
 import { FilaIngrediente } from "./Ficha.tsx";
+import { cuidarSalida } from "./navegacion.ts";
 import { Foto, Icono } from "./piezas.tsx";
 
 /** Mantiene la pantalla encendida. Los navegadores solo lo permiten con HTTPS o en localhost. */
@@ -73,10 +74,11 @@ export function Cocina({ receta, factor, fuentes, archivo, salir }: { receta: Re
   const encendida = usePantallaEncendida();
   const toque = useRef<{ x: number; y: number } | null>(null);
   const relojes = useTemporizadores();
-  const terminarRef = useRef(() => {});
+  const salirRef = useRef(salir);
+  salirRef.current = salir;
   const corriendo = relojes.lista.some((t) => !t.avisado);
-  const terminar = () => { if (!corriendo || confirm("Hay temporizadores corriendo y se pierden al salir. ¿Salir igual?")) salir(); };
-  terminarRef.current = terminar;
+  useEffect(() => (corriendo ? cuidarSalida("Hay temporizadores corriendo y se pierden al salir. ¿Salir igual?") : undefined), [corriendo]);
+  const andando = relojes.lista.filter((t) => t.fin > relojes.ahora), terminados = relojes.lista.filter((t) => t.fin <= relojes.ahora);
   const total = receta.pasos.length;
   const paso = receta.pasos[n]!;
   const tiempos = tiemposEn(paso.texto);
@@ -87,7 +89,7 @@ export function Cocina({ receta, factor, fuentes, archivo, salir }: { receta: Re
     const f = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight") setN((x) => Math.min(x + 1, total - 1));
       if (e.key === "ArrowLeft") setN((x) => Math.max(x - 1, 0));
-      if (e.key === "Escape") terminarRef.current();
+      if (e.key === "Escape") salirRef.current();
     };
     addEventListener("keydown", f);
     return () => removeEventListener("keydown", f);
@@ -100,20 +102,18 @@ export function Cocina({ receta, factor, fuentes, archivo, salir }: { receta: Re
         toque.current = null;
         if (a && Math.abs(b.clientX - a.x) > DESLIZ && Math.abs(b.clientX - a.x) > 2 * Math.abs(b.clientY - a.y)) mover(b.clientX < a.x ? 1 : -1);
       }}>
-      {foto && <div className="escena" onClick={(e) => {
+      {foto && <div className="escena viaja" onClick={(e) => {
         // Como en un story: tocar el borde izquierdo vuelve, el derecho avanza.
         const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
         if (x < 1 / 3) mover(-1); else if (x > 2 / 3) mover(1);
       }}>{fuente ? <Clip key={fuente} fuente={fuente} clip={paso.clip} poster={foto} /> : <Foto key={foto} src={foto} perezosa={false} />}</div>}
       <div className="arriba">
-        <div className="avance" aria-hidden="true">{receta.pasos.map((_, i) => <i key={i} className={i <= n ? "hecho" : ""} />)}</div>
-        <div><button className="redondo" aria-label="Salir" onClick={terminar}><Icono de="cerrar" /></button><span className="cuenta">Paso {n + 1} de {total}</span></div>
-        {!!relojes.lista.length && <ul className="relojes" aria-label="Temporizadores">{relojes.lista.map((t) => {
-          const listo = t.fin <= relojes.ahora;
-          return <li key={t.id}><button className={listo ? "listo" : ""} onClick={() => relojes.quitar(t.id)}
-            aria-label={listo ? `Temporizador del paso ${t.paso + 1} terminado. Tocar para cerrar` : `Temporizador del paso ${t.paso + 1}, quedan ${reloj((t.fin - relojes.ahora) / 1000)}. Tocar para cancelar`}>
-            <Icono de="reloj" /><span>Paso {t.paso + 1}</span><b>{listo ? "¡Listo!" : reloj((t.fin - relojes.ahora) / 1000)}</b></button></li>;
-        })}</ul>}
+        <div><button className="redondo" aria-label="Volver a la receta" onClick={salir}><Icono de="volver" /></button><span className="cuenta">Paso {n + 1} de {total}</span></div>
+        {!!andando.length && <ul className="relojes" aria-label="Temporizadores">{andando.map((t) => (
+          <li key={t.id}><button onClick={() => relojes.quitar(t.id)}
+            aria-label={`Temporizador del paso ${t.paso + 1}, quedan ${reloj((t.fin - relojes.ahora) / 1000)}. Tocar para cancelar`}>
+            <Icono de="reloj" /><span>Paso {t.paso + 1}</span><b>{reloj((t.fin - relojes.ahora) / 1000)}</b></button></li>
+        ))}</ul>}
       </div>
       <div className="instruccion" key={n}>
         <p className="grande" aria-live="polite">{paso.texto}</p>
@@ -126,8 +126,15 @@ export function Cocina({ receta, factor, fuentes, archivo, salir }: { receta: Re
         {!!paso.ingredientes.length && <ul className="cantidades">{paso.ingredientes.map((i) => receta.ingredientes[i] && <FilaIngrediente key={i} i={receta.ingredientes[i]} factor={factor} />)}</ul>}
         {!encendida && n === 0 && <p className="nota">La pantalla puede apagarse sola: este navegador no permite evitarlo aquí.</p>}
       </div>
-      <div className="abajo"><button className="redondo" aria-label="Anterior" disabled={n === 0} onClick={() => mover(-1)}><Icono de="volver" /></button>
-        {n < total - 1 ? <button className="fuerte" onClick={() => mover(1)}>Siguiente<Icono de="seguir" /></button> : <button className="fuerte" onClick={terminar}>Terminar</button>}</div>
+      <div className="abajo">
+        {!!terminados.length && <ul className="listos" aria-label="Temporizadores terminados">{terminados.map((t) => (
+          <li key={t.id}><Icono de="reloj" /><p role="alert"><b>Paso {t.paso + 1}: ¡listo!</b> <small>{textoDuracion(t.segundos)}</small></p>
+            {t.paso !== n && <button onClick={() => setN(t.paso)}>Ver paso</button>}
+            <button className="redondo" aria-label={`Cerrar el aviso del paso ${t.paso + 1}`} onClick={() => relojes.quitar(t.id)}><Icono de="cerrar" /></button></li>
+        ))}</ul>}
+        <div className="avance" aria-hidden="true">{receta.pasos.map((_, i) => <i key={i} className={i <= n ? "hecho" : ""} />)}</div>
+        <button className="redondo" aria-label="Anterior" disabled={n === 0} onClick={() => mover(-1)}><Icono de="volver" /></button>
+        {n < total - 1 ? <button className="fuerte" onClick={() => mover(1)}>Siguiente<Icono de="seguir" /></button> : <button className="fuerte" onClick={salir}>Terminar</button>}</div>
     </section>
   );
 }

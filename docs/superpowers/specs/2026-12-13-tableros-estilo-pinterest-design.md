@@ -2,6 +2,9 @@
 
 Fecha: 2026-12-13
 
+Actualizado el 2026-12-14: el modo cocina también usa este estilo
+([#3](https://github.com/royarzun/instagram-recipes-extractor/issues/3)). Antes quedaba fuera.
+
 ## Objetivo
 
 Que la app se parezca más a Pinterest en dos cosas:
@@ -15,7 +18,7 @@ Que la app se parezca más a Pinterest en dos cosas:
 |---|---|
 | Pantalla de inicio | Mosaico de todas las recetas con una fila deslizable de tableros arriba, que sirve de atajo |
 | Estilo | Pinterest puro: fondo blanco, letra del sistema, foto con el título debajo y nada encima de la imagen |
-| Alcance del estilo | Toda la app menos el modo cocina, que se queda como está porque su estilo responde a su uso |
+| Alcance del estilo | Toda la app, incluido el modo cocina, que conserva lo que ayuda a cocinar: letra y botones grandes, un paso a la vez |
 | Tableros | Mixtos: propios y automáticos |
 | Dónde se guarda en un tablero | Botón «Guardar» en la ficha y chips «Guardar en» al agregar. El gesto de mantener presionado queda fuera |
 | Tableros automáticos | Por tipo de plato, «Listas en 20 min», «Recién agregadas», «Sin tablero» y «Para revisar» |
@@ -91,7 +94,7 @@ Se calculan en el navegador a partir de la lista de `Resumen`, con una función 
 - Letra del sistema (`-apple-system, system-ui, sans-serif`) y bordes de 16 px.
 - El modo oscuro se mantiene, con fondo casi negro.
 - La cabecera verde desaparece.
-- Bricolage Grotesque solo se carga para el modo cocina, que queda igual.
+- No se carga ninguna letra propia: el modo cocina también usa la del sistema, más grande.
 
 ### Pantallas
 
@@ -102,7 +105,7 @@ Se calculan en el navegador a partir de la lista de `Resumen`, con una función 
 | `Ficha.tsx` | Foto con bordes redondeados y margen. Fila de acciones: editar y compartir a la izquierda, «Guardar» a la derecha. Línea «en Cenas rápidas, Picante» si el post está en tableros. «Cocinar» fijo abajo. Ingredientes, pasos y «¿Salió bien?» se quedan en su lugar |
 | `Agregar.tsx` | Chips «Guardar en (opcional)» con «+ Nuevo» al final, en el formulario de enlaces y en la subida a mano |
 | `Ajustes.tsx`, `Editor.tsx`, `Evaluar.tsx` | Solo cambia el estilo |
-| `Cocina.tsx` | Sin cambios |
+| `Cocina.tsx` | Mismo marco que la ficha: clip con margen y bordes redondeados, flecha «Volver» en la misma esquina y «Paso 2 de 14» donde va «Ver video». El avance va sobre los botones. En los pasos sin video, el texto va centrado sobre el fondo de la app. Respeta el modo claro y el oscuro. Un temporizador que termina se avisa en una barra ancha sobre los botones, con los colores de la acción principal, «Ver paso» y cerrar |
 | `main.tsx` | Rutas nuevas. La pestaña «Recetas» pasa a llamarse «Inicio» |
 
 ### Componentes nuevos
@@ -114,6 +117,12 @@ Se calculan en el navegador a partir de la lista de `Resumen`, con una función 
 ### Navegación
 
 Se mantienen las tres pestañas de abajo: Inicio, Agregar y Ajustes. La animación en que la foto del mosaico crece hasta la portada de la ficha (`marcarFoto` y View Transitions) se conserva al entrar desde Inicio y desde un tablero. Al volver, Inicio recupera la posición del scroll como hoy.
+
+El modo cocina tiene su propia ruta, `#/receta/<id>/cocinar`, así que «atrás» regresa a la ficha, con el mismo scroll y las
+mismas porciones. Si la persona cambió las porciones, van al final de la ruta (`#/receta/<id>/cocinar/4`), para no perderlas
+al recargar o al abrirla en otra pestaña. Si hay temporizadores corriendo, la app pregunta antes de salir, sea con la flecha, «Terminar», Escape,
+«atrás» o al cerrar la página. Si la persona decide quedarse, sigue en el mismo paso y con los temporizadores andando. Cada
+entrada del historial guarda desde dónde se llegó (`navegacion.ts`), para que «Volver» funcione igual después de cocinar.
 
 ## 3. Mosaico
 
@@ -178,4 +187,4 @@ Con `node --test`, en los archivos que ya existen:
 - un tablero propio y uno automático;
 - la ficha con «Guardar»;
 - Agregar con los chips;
-- el modo cocina sin cambios.
+- el modo cocina, con y sin video, y volver atrás con y sin temporizadores.
