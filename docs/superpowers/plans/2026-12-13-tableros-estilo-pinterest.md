@@ -655,7 +655,7 @@ Y estas pruebas al final:
 
 ```ts
 test("cada post tiene siempre el mismo formato, y aparecen todos", () => {
-  assert.equal(formatoDe("CpFrFVuJ2K2"), formatoDe("CpFrFVuJ2K2"));
+  assert.equal(formatoDe("Inventado01"), formatoDe("Inventado01"));
   const vistos = new Set(Array.from({ length: 200 }, (_, i) => formatoDe(`post${i}`)));
   assert.deepEqual([...vistos].sort(), [...FORMATOS].sort());
 });
