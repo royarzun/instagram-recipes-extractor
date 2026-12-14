@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DatosCocinada, diaLocal, resumenCocinadas, textoFecha } from "../src/comun/cocinadas.ts";
+import { DatosCocinada, diaLocal, porDia, resumenCocinadas, textoFecha, tituloFecha } from "../src/comun/cocinadas.ts";
 
 test("el día es el de la persona, aunque en UTC ya sea mañana", () => {
   const antes = process.env.TZ;
@@ -13,6 +13,12 @@ test("las fechas se dicen como se hablan", () => {
   assert.equal(textoFecha("2025-12-31", "2026-01-01"), "ayer");
   assert.equal(textoFecha("2026-03-03", "2026-12-14"), "el 3 de marzo");
   assert.equal(textoFecha("2025-03-03", "2026-12-14"), "el 3 de marzo de 2025");
+});
+
+test("el historial junta lo del mismo día, en el orden en que llega", () => {
+  const veces = [{ id: 3, fecha: "2026-12-14" }, { id: 1, fecha: "2026-12-14" }, { id: 2, fecha: "2026-03-03" }];
+  assert.deepEqual(porDia(veces).map((d) => [tituloFecha(d.fecha, "2026-12-14"), d.veces.map((v) => v.id)]), [["Hoy", [3, 1]], ["3 de marzo", [2]]]);
+  assert.deepEqual(porDia([]), []);
 });
 
 test("el resumen dice cuántas veces y cuándo fue la última", () => {

@@ -5,6 +5,7 @@ import os from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import { after, test } from "node:test";
+import type { VezCocinada } from "../src/comun/cocinadas.ts";
 import type { RecetaGuardada } from "../src/comun/receta.ts";
 import { Almacen, NombreRepetido } from "../src/servidor/almacen.ts";
 import { Cola, type Herramientas } from "../src/servidor/cola.ts";
@@ -242,6 +243,21 @@ test("cocinadas: volver a generar no las pierde ni las pasa a otra receta", () =
   a.guardarRecetas(AAA, [r("Omelette")]);
   assert.deepEqual(veces(), { Omelette: ["Tortilla"] }, "vuelve a aparecer: la recupera");
   a.cerrar();
+});
+
+test("cocinadas: el historial trae todo, también lo que ya no tiene receta", async () => {
+  const { almacen, pedir } = montar(proveedorFalso({}).proveedor);
+  for (const codigo of [AAA, BBB]) { almacen.agregarPost({ codigo, url: null, conVideo: false }); almacen.cambiarPost(codigo, { miniatura: "01.jpg" }); }
+  almacen.guardarRecetas(AAA, [normalizar(recetaIA(), [])]);
+  almacen.guardarRecetas(BBB, [normalizar(recetaIA({ titulo: "Sopa" }), [])]);
+  const marcar = (receta: number, fecha: string) => almacen.marcarCocinada(receta, { fecha, porciones: 2, nota: null });
+  marcar(2, "2026-12-01"); marcar(1, "2026-12-03"); marcar(2, "2026-12-03"); marcar(1, "2026-11-01");
+  almacen.editarReceta(2, { ...almacen.receta(2)!.datos, titulo: "Sopa de la casa" });
+  almacen.borrarPost(AAA);
+  const filas = (await (await pedir("/api/cocinadas")).json()) as VezCocinada[];
+  const titulo = recetaIA().titulo, foto = `/archivos/${BBB}/01.jpg`;
+  assert.deepEqual(filas.map((f) => [f.id, f.fecha, f.receta, f.titulo, f.miniatura]), [
+    [3, "2026-12-03", 2, "Sopa de la casa", foto], [2, "2026-12-03", null, titulo, null], [1, "2026-12-01", 2, "Sopa de la casa", foto], [4, "2026-11-01", null, titulo, null]]);
 });
 
 test("cocinadas: se conservan al borrar el post, con el título que tenía la receta", () => {

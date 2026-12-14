@@ -2,8 +2,8 @@
 
 Fecha: 2026-12-14
 
-Issue: [#7](https://github.com/royarzun/instagram-recipes-extractor/issues/7). Están hechas la parte 1, marcar y
-guardar, y la parte 2, los tableros y la marca sobre las fotos. Falta el historial por fecha.
+Issue: [#7](https://github.com/royarzun/instagram-recipes-extractor/issues/7). Está todo hecho, en tres partes:
+marcar y guardar, los tableros con la marca sobre las fotos, y el historial.
 
 ## Cómo se marca
 
@@ -23,9 +23,13 @@ Tampoco enfoca un campo al abrirse, para que no aparezca el teclado.
 - **Tablero «Por probar»:** las recetas completas que nunca se han cocinado. Aparece desde que se marca la primera: antes serían
   todas, igual que Inicio. Las incompletas no están, porque ya salen en «Para revisar».
 - **Marca en las fotos:** un visto en la esquina, en Inicio y en los tableros. Un lector de pantalla dice «Cocinada» después del título.
+- **Historial (`#/cocinadas`):** todo lo cocinado, agrupado por día y de lo más nuevo a lo más antiguo, con las porciones y la nota.
+  Cada fila lleva a su receta, y ahí se corrige o se borra. Se entra con «Ver por fecha», en el tablero «Cocinadas».
+  Lo que ya no tiene receta aparece sin enlace ni foto, con «Ya no está en tu biblioteca». No se puede corregir ni borrar.
+  Si no queda ninguna receta cocinada, el tablero desaparece, y al historial solo se entra por su dirección.
 
-Como los demás tableros automáticos, se calculan en el navegador (`src/comun/tableros.ts`) y no aparecen si están vacíos. Para eso,
-el resumen de cada receta lleva `cocinada`, el último día en que se cocinó o `null`.
+Los dos tableros se calculan en el navegador (`src/comun/tableros.ts`), como los demás automáticos, y no aparecen si están vacíos.
+Para eso, el resumen de cada receta lleva `cocinada`, el último día en que se cocinó o `null`.
 
 ## Datos
 
@@ -37,8 +41,7 @@ Cada vez es una fila de `cocinadas`: receta, post, título, fecha, porciones y n
 - **Volver a generar no pierde nada.** Ahí las recetas cambian de `id`, así que cada vez pasa a la receta del mismo título. Si la IA
   cambió el título y el post sigue con la misma cantidad de recetas, pasa a la que quedó en su lugar. Si no se sabe cuál es, queda
   guardada sin receta, en vez de sumarse a otra.
-- **Borrar el post tampoco.** Quedan la fecha y el último título, sin receta. Hoy no se ven en ninguna pantalla: se mostrarán en el
-  historial.
+- **Borrar el post tampoco.** Quedan la fecha y el último título, sin receta. Se ven en el historial.
 
 ## API
 
@@ -47,5 +50,6 @@ Cada vez es una fila de `cocinadas`: receta, post, título, fecha, porciones y n
 | `POST /api/recetas/:id/cocinadas` `{ fecha, porciones, nota }` | Anota una vez |
 | `PUT /api/recetas/:id/cocinadas/:vez` | Corrige una vez |
 | `DELETE /api/recetas/:id/cocinadas/:vez` | Borra una vez |
+| `GET /api/cocinadas` | Todo lo cocinado, para el historial |
 
-Las tres devuelven la receta completa, que incluye `cocinadas`, de la más nueva a la más antigua.
+Las tres primeras devuelven la receta completa, que incluye `cocinadas`, de la más nueva a la más antigua.

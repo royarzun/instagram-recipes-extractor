@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { diaLocal, resumenCocinadas, textoFecha, type Cocinada, type DatosCocinada } from "../comun/cocinadas.ts";
+import { diaLocal, resumenCocinadas, textoPorciones, tituloFecha, type Cocinada, type DatosCocinada } from "../comun/cocinadas.ts";
 import type { RecetaGuardada } from "../comun/receta.ts";
 import { api, mensajeDe } from "./api.ts";
 import { Hoja } from "./GuardarEn.tsx";
@@ -7,8 +7,6 @@ import { Icono } from "./piezas.tsx";
 
 /** Lo que muestra la hoja: una vez nueva, desde la ficha o al terminar de cocinar, o una ya anotada. */
 export type Anotando = "nueva" | "al-terminar" | Cocinada;
-
-const textoPorciones = (n: number) => `${String(n).replace(".", ",")} ${n === 1 ? "porción" : "porciones"}`;
 
 export function AnotarCocinada({ id, que, porciones, listo, cerrar }: {
   id: string; que: Anotando; porciones: number | null; listo: (r: RecetaGuardada) => void; cerrar: () => void;
@@ -57,15 +55,12 @@ export function Cocinadas({ veces, anotar }: { veces: Cocinada[]; anotar: (que: 
   return (
     <details className="cocinadas">
       <summary>{resumenCocinadas(veces)}</summary>
-      <ul>{veces.map((v) => {
-        const fecha = textoFecha(v.fecha);
-        return (
-          <li key={v.id}><button onClick={() => anotar(v)}>
-            <span><b>{fecha.replace(/^el /, "").replace(/^./, (l) => l.toUpperCase())}</b>{v.porciones !== null && <small>{textoPorciones(v.porciones)}</small>}
-              {v.nota && <span className="nota-cocinada">{v.nota}</span>}</span>
-            <Icono de="editar" /><span className="oculto">Corregir</span></button></li>
-        );
-      })}</ul>
+      <ul>{veces.map((v) => (
+        <li key={v.id}><button onClick={() => anotar(v)}>
+          <span><b>{tituloFecha(v.fecha)}</b>{v.porciones !== null && <small>{textoPorciones(v.porciones)}</small>}
+            {v.nota && <span className="nota-cocinada">{v.nota}</span>}</span>
+          <Icono de="editar" /><span className="oculto">Corregir</span></button></li>
+      ))}</ul>
       {marcar}
     </details>
   );

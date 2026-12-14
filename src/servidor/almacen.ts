@@ -1,10 +1,15 @@
 import { DatabaseSync } from "node:sqlite";
-import type { Cocinada, DatosCocinada } from "../comun/cocinadas.ts";
+import type { Cocinada, DatosCocinada, VezCocinada } from "../comun/cocinadas.ts";
 import { nombreFoto, portadaDe } from "../comun/foto.ts";
 import { Receta, type Calidad, type CambioEvaluacion, type Evaluacion, type Post, type RecetaGuardada, type Resumen } from "../comun/receta.ts";
 import type { TableroPropio } from "../comun/tableros.ts";
 
 type Fila = Record<string, any>;
+/** La foto de la receta: el momento elegido del video o, si no hay, la del post. */
+const miniaturaDe = (codigo: string, delPost: string | null, d: Receta) => {
+  const portada = portadaDe(d);
+  return delPost ? `/archivos/${codigo}/${portada ? nombreFoto(portada) : delPost}` : null;
+};
 const sinTildes = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 export class NombreRepetido extends Error {
@@ -141,6 +146,15 @@ export class Almacen {
     return this.#db.prepare("SELECT id, fecha, porciones, nota FROM cocinadas WHERE receta = ? ORDER BY fecha DESC, id DESC").all(receta) as unknown as Cocinada[];
   }
 
+  /** Todo lo cocinado, de lo más nuevo a lo más antiguo, también lo que ya no tiene receta. */
+  cocinadas(): VezCocinada[] {
+    return (this.#db.prepare(`SELECT c.*, coalesce(r.editada, r.original) datos, p.codigo, p.miniatura FROM cocinadas c
+      LEFT JOIN recetas r ON r.id = c.receta LEFT JOIN posts p ON p.codigo = r.post ORDER BY c.fecha DESC, c.id DESC`).all() as Fila[]).map((f) => {
+      const d: Receta | null = f.datos && JSON.parse(f.datos);
+      return { id: f.id, fecha: f.fecha, porciones: f.porciones, nota: f.nota, receta: f.receta, titulo: d?.titulo ?? f.titulo, miniatura: d && miniaturaDe(f.codigo, f.miniatura, d) };
+    });
+  }
+
   /** Anota que se cocinó. Devuelve false si la receta no existe. */
   marcarCocinada(receta: number, c: DatosCocinada): boolean {
     return this.#db.prepare(`INSERT INTO cocinadas (receta, post, titulo, fecha, porciones, nota)
@@ -208,10 +222,9 @@ export class Almacen {
       (SELECT max(fecha) FROM cocinadas WHERE receta = r.id) cocinada FROM recetas r
       JOIN posts p ON p.codigo = r.post ORDER BY p.orden DESC, r.id`).all() as Fila[]).map((f) => {
       const d: Receta = JSON.parse(f.datos);
-      const portada = portadaDe(d);
       return {
         id: f.id, codigo: f.codigo, titulo: d.titulo, clase: d.clase, tipo_plato: d.tipo_plato, ingrediente_principal: d.ingrediente_principal, dieta: d.dieta,
-        minutos: d.minutos.valor, autor: f.autor, miniatura: f.miniatura ? `/archivos/${f.codigo}/${portada ? nombreFoto(portada) : f.miniatura}` : null,
+        minutos: d.minutos.valor, autor: f.autor, miniatura: miniaturaDe(f.codigo, f.miniatura, d),
         busqueda: sinTildes([d.titulo, d.tipo_plato, d.ingrediente_principal, ...d.dieta, f.autor ?? "", ...d.ingredientes.map((i) => i.nombre)].join(" ")),
         tableros: JSON.parse(f.tableros), creado: f.creado, cocinada: f.cocinada,
       };
