@@ -11,6 +11,9 @@
 Ingredientes ordenados, pasos cortos y el momento del video en que se hace cada uno.<br>
 Corre en tu equipo, con el LLM que elijas.
 
+[![Pruebas](https://github.com/royarzun/instagram-recipes-extractor/actions/workflows/pruebas.yml/badge.svg)](https://github.com/royarzun/instagram-recipes-extractor/actions/workflows/pruebas.yml)
+[![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)](LICENSE)
+
 [Empezar](#empezar) · [En el celular](#en-el-celular) · [Configuración](#configuración) · [Cómo funciona](#cómo-funciona) · [Desarrollo](#desarrollo)
 
 </div>
@@ -58,6 +61,20 @@ Solo necesitas [Docker](https://docs.docker.com/get-started/get-docker/).
 ```sh
 docker compose up -d
 ```
+
+<details>
+<summary>Sin clonar el repositorio, con la imagen publicada</summary>
+
+Cada versión publica una imagen para Intel y Apple Silicon. Basta un archivo `.env` como
+[`.env.example`](.env.example) en la carpeta donde estés:
+
+```sh
+docker run -d --name recetas --restart unless-stopped \
+  -p 127.0.0.1:3210:3210 --env-file .env -v recetas:/datos \
+  ghcr.io/royarzun/instagram-recipes-extractor:latest
+```
+
+</details>
 
 ### Sin Docker
 
