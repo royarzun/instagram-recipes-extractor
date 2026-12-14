@@ -5,5 +5,5 @@ export default defineConfig({
   root: "src/web",
   plugins: [react()],
   build: { outDir: "../../dist", emptyOutDir: true, assetsInlineLimit: 0 },
-  server: { proxy: { "/api": "http://127.0.0.1:3210", "/archivos": "http://127.0.0.1:3210" } },
+  server: { proxy: { "/api/": "http://127.0.0.1:3210", "/archivos": "http://127.0.0.1:3210" } },
 });
