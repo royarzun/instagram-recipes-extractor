@@ -119,7 +119,8 @@ Se calculan en el navegador a partir de la lista de `Resumen`, con una función 
 Se mantienen las tres pestañas de abajo: Inicio, Agregar y Ajustes. La animación en que la foto del mosaico crece hasta la portada de la ficha (`marcarFoto` y View Transitions) se conserva al entrar desde Inicio y desde un tablero. Al volver, Inicio recupera la posición del scroll como hoy.
 
 El modo cocina tiene su propia ruta, `#/receta/<id>/cocinar`, así que «atrás» regresa a la ficha, con el mismo scroll y las
-mismas porciones. Si hay temporizadores corriendo, la app pregunta antes de salir, sea con la flecha, «Terminar», Escape,
+mismas porciones. Si la persona cambió las porciones, van al final de la ruta (`#/receta/<id>/cocinar/4`), para no perderlas
+al recargar o al abrirla en otra pestaña. Si hay temporizadores corriendo, la app pregunta antes de salir, sea con la flecha, «Terminar», Escape,
 «atrás» o al cerrar la página. Si la persona decide quedarse, sigue en el mismo paso y con los temporizadores andando. Cada
 entrada del historial guarda desde dónde se llegó (`navegacion.ts`), para que «Volver» funcione igual después de cocinar.
 

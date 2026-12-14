@@ -30,9 +30,11 @@ const Volver = () => (
   }}><Icono de="volver" /></a>
 );
 
-export function Ficha({ id, cocinando }: { id: string; cocinando: boolean }) {
+export function Ficha({ id, cocinando, porcionesRuta }: { id: string; cocinando: boolean; porcionesRuta: number | null }) {
   const { datos: r, setDatos, error, recargar } = useApi<RecetaGuardada>(`/recetas/${id}`);
-  const [porciones, setPorciones] = useState<number | null>(null);
+  const [porciones, setPorciones] = useState(porcionesRuta);
+  // Al llegar a cocinar con «adelante», mandan las porciones de la ruta.
+  if (cocinando && porciones !== porcionesRuta) setPorciones(porcionesRuta);
   const [paso, setPaso] = useState<number | null>(null);
   const [completo, setCompleto] = useState<string | null>(null);
   const [modo, setModo] = useState<"ver" | "editar">("ver");
@@ -97,7 +99,7 @@ export function Ficha({ id, cocinando }: { id: string; cocinando: boolean }) {
         {d.dieta.length > 0 && <p className="autor">{d.dieta.join(", ")}</p>}
         {d.falta && d.clase !== "receta" && <p className="aviso"><b>Incompleta.</b> {d.falta}</p>}
         {aviso && <p className="aviso" role="alert">{aviso}</p>}
-        {d.pasos.length > 0 && <div className="cocinar-ya"><a className="boton fuerte ancho" href={`#/receta/${id}/cocinar`}>Cocinar</a></div>}
+        {d.pasos.length > 0 && <div className="cocinar-ya"><a className="boton fuerte ancho" href={`#/receta/${id}/cocinar${porciones ? `/${porciones}` : ""}`}>Cocinar</a></div>}
         <section className="ingredientes">
           <div className="titular"><h2>Ingredientes</h2>
             {actual && <div className="porciones"><button aria-label="Una porción menos" disabled={actual <= 1} onClick={() => setPorciones(actual - 1)}>−</button>

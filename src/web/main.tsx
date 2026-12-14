@@ -28,7 +28,7 @@ function App() {
       if (!llegar(anterior) || nueva === anterior) return;
       alturas.set(anterior, scrollY);
       // Una receta se abre desde arriba, salvo al volver de cocinarla.
-      const desdeArriba = nueva.startsWith("/receta/") && anterior !== `${nueva}/cocinar`;
+      const desdeArriba = nueva.startsWith("/receta/") && !anterior.startsWith(`${nueva}/cocinar`);
       anterior = nueva;
       const aplicar = () => { flushSync(() => setRuta(nueva)); scrollTo(0, desdeArriba ? 0 : alturas.get(nueva) ?? 0); };
       if (yaAnimo || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return aplicar();
@@ -40,8 +40,9 @@ function App() {
     addEventListener("hashchange", cambio);
     return () => { removeEventListener("popstate", pop); removeEventListener("hashchange", cambio); };
   }, []);
-  const [, id, cocinar] = /^\/receta\/(\d+)(\/cocinar)?$/.exec(ruta) ?? [];
-  if (id) return <main><Ficha key={id} id={id} cocinando={!!cocinar} /></main>;
+  // Las porciones elegidas van en la ruta de cocinar, para no perderlas al recargar ni al abrirla en otra pestaña.
+  const [, id, cocinar, porciones] = /^\/receta\/(\d+)(\/cocinar(?:\/(\d+(?:\.\d+)?))?)?$/.exec(ruta) ?? [];
+  if (id) return <main><Ficha key={id} id={id} cocinando={!!cocinar} porcionesRuta={Number(porciones) || null} /></main>;
   const tablero = /^\/tablero\/(.+)$/.exec(ruta)?.[1];
   const actual = (a: string) => ruta === a || (a === "/" && ruta.startsWith("/tablero/"));
   return (
