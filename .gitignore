@@ -4,6 +4,7 @@ datos/
 # Semilla de desarrollo con tus recetas (contenido de terceros): no se publica
 semilla/
 datos-dev/
+datos-demo/
 .env
 .DS_Store
 __pycache__/

@@ -16,6 +16,7 @@
     "dev:semilla": "node scripts/semilla.ts cargar --si-falta && RECETAS_DATOS=datos-dev node --watch src/servidor/index.ts",
     "semilla:guardar": "node scripts/semilla.ts guardar",
     "semilla:cargar": "node scripts/semilla.ts cargar",
+    "demo": "npm run build && RECETAS_DATOS=datos-demo node scripts/demo.ts --si-falta && RECETAS_DATOS=datos-demo node src/servidor/index.ts",
     "build": "vite build",
     "tipos": "tsc --noEmit",
     "test": "node --test \"pruebas/*.test.ts\""

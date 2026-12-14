@@ -13,6 +13,10 @@ Corre en tu equipo, con el LLM que elijas.
 
 </div>
 
+<p align="center">
+  <img src="docs/img/demo.gif" width="300" alt="Recorrido por la app: la biblioteca, la receta de shakshuka, el modo cocina con el clip de cada paso y un temporizador, y la lista de compra con dos productos marcados">
+</p>
+
 | Tu biblioteca | La receta | Modo cocina | Compras |
 |:---:|:---:|:---:|:---:|
 | <img src="docs/img/inicio.png" width="200" alt="Mosaico con las fotos de las recetas, un buscador y los tableros arriba"> | <img src="docs/img/receta.png" width="200" alt="Receta de shakshuka con su foto, 30 minutos, 4 pasos y el botón Cocinar"> | <img src="docs/img/cocinar.png" width="200" alt="Paso 2 de 4 con el clip, el texto en letra grande, un temporizador de 12 minutos y los ingredientes del paso"> | <img src="docs/img/compras.png" width="200" alt="Lista de compra con las cantidades de dos recetas sumadas"> |
@@ -235,6 +239,9 @@ npm run semilla:cargar    # devuelve datos-dev/ al estado de la semilla
 ```
 
 Git ignora `datos/`, `semilla/` y `datos-dev/`, porque traen contenido de terceros.
+
+**Datos de demostración.** `npm run demo` crea `datos-demo/` con ocho recetas, ilustraciones y videos propios, y abre la app
+sobre esa carpeta. No necesita LLM ni Instagram, y es lo que se usa para las capturas y el GIF de este README.
 
 **Agregar un LLM.** Si usa la API de *chat completions* de OpenAI, basta una línea en
 [`src/servidor/llm/index.ts`](src/servidor/llm/index.ts). Si no, implementa la interfaz de
