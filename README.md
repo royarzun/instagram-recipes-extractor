@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src/web/public/icono.svg" width="72" alt="">
+<img src="src/web/public/icono.svg" width="128" alt="Logo de Recetas guardadas: una olla negra destapándose, con un play, sobre fondo amarillo">
 
 # Recetas guardadas
 
