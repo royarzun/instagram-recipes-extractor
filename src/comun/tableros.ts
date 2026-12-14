@@ -29,15 +29,21 @@ function vista(clave: string, nombre: string, automatico: boolean, recetas: Resu
 
 /**
  * Los propios primero, aunque estén vacíos, y después los automáticos que tengan algo.
- * `recetas` llega de la más nueva a la más antigua, y ese orden se conserva en cada tablero.
+ * `recetas` llega de la más nueva a la más antigua, y ese orden se conserva en cada tablero, salvo en «Cocinadas»,
+ * que empieza por la última que se cocinó.
  */
 export function tablerosDe(recetas: Resumen[], propios: TableroPropio[], ahora = new Date()): TableroVista[] {
   const cocina = enInicio(recetas);
   const limite = ahora.getTime() - DIAS_RECIENTES * 86_400_000;
   const tipos = [...new Set(cocina.map((r) => r.tipo_plato.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+  // Como en un tablero propio, aquí sí cabe algo que la IA no tomó por receta: alguien dijo que lo cocinó.
+  const cocinadas = recetas.filter((r) => r.cocinada).sort((a, b) => b.cocinada!.localeCompare(a.cocinada!));
   const automaticos = [
     vista("auto:recientes", "Recién agregadas", true, cocina.filter((r) => fechaDe(r.creado).getTime() >= limite)),
     vista("auto:rapidas", `Listas en ${MINUTOS_RAPIDAS} min`, true, cocina.filter((r) => r.minutos != null && r.minutos <= MINUTOS_RAPIDAS)),
+    // Antes de marcar la primera serían todas, igual que Inicio. Las incompletas ya están en «Para revisar».
+    ...(cocinadas.length ? [vista("auto:por-probar", "Por probar", true, recetas.filter((r) => r.clase === "receta" && !r.cocinada))] : []),
+    vista("auto:cocinadas", "Cocinadas", true, cocinadas),
     ...tipos.map((t) => vista(`auto:tipo:${t}`, mayuscula(t), true, cocina.filter((r) => r.tipo_plato.trim() === t))),
     ...(propios.length ? [vista("auto:sin-tablero", "Sin tablero", true, cocina.filter((r) => !r.tableros.length))] : []),
     vista("auto:revisar", "Para revisar", true, recetas.filter((r) => r.clase !== "receta")),

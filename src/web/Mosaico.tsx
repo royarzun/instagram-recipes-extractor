@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { acomodar, ESPACIO, FILA, formatoDe, TITULO } from "../comun/mosaico.ts";
 import type { Resumen } from "../comun/receta.ts";
-import { Foto, marcarFoto } from "./piezas.tsx";
+import { Foto, Icono, marcarFoto } from "./piezas.tsx";
 
 /** La última receta abierta, para que al volver su foto regrese a su lugar. */
 let ultima: number | null = null;
@@ -32,8 +32,10 @@ export function Mosaico({ recetas, conEtiquetas = false }: { recetas: Resumen[] 
         return (
           <li key={r.id} style={estilo}>
             <a href={`#/receta/${r.id}`} onClick={(e) => { ultima = r.id; marcarFoto(e.currentTarget.querySelector(".foto")); }}>
-              <div className="marco" style={{ aspectRatio: f }}><Foto src={r.miniatura} className={ultima === r.id ? "viaja" : ""} /></div>
+              <div className="marco" style={{ aspectRatio: f }}><Foto src={r.miniatura} className={ultima === r.id ? "viaja" : ""} />
+                {r.cocinada && <span className="ya-cocinada"><Icono de="listo" /></span>}</div>
               <strong className="nombre">{r.titulo}</strong>
+              {r.cocinada && <span className="oculto">Cocinada</span>}
               {conEtiquetas && r.clase !== "receta" && <span className="etiqueta">{ETIQUETAS[r.clase]}</span>}
             </a>
           </li>
