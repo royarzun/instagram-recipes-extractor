@@ -4,7 +4,7 @@
 //   node scripts/penpot/capturar.mjs <carpeta de salida>   (playwright: ver README.md)
 // Al agregar una pantalla o una hoja nueva, sumar aquí su `intentar(...)` y en zonas.mjs sus zonas clickeables.
 import { chromium } from "playwright";
-import { anaTemporal, BASE, entrar } from "./sesion.mjs";
+import { anaTemporal, BASE, entrar, entrarComoAna } from "./sesion.mjs";
 const OUT = process.argv[2];
 const b = await chromium.launch();
 const contexto = () => b.newContext({
@@ -14,7 +14,7 @@ const contexto = () => b.newContext({
 // El admin ve su biblioteca (la de demostración) y la sección Personas; sin sesión se ven la landing y el inicio de sesión.
 const ctx = await contexto(), anonimo = await contexto();
 await entrar(ctx);
-const temporal = await anaTemporal(ctx);
+await anaTemporal(ctx);
 let p = await ctx.newPage();
 const admin = p, sinSesion = await anonimo.newPage();
 for (const x of [admin, sinSesion]) x.on("dialog", d => d.dismiss());
@@ -38,9 +38,23 @@ await intentar("12-anotar-cocinada", async () => { await ir("/receta/8"); await 
 await intentar("13-crear-tablero", async () => { await ir("/"); await p.getByRole("button", { name: "Nuevo" }).click(); });
 await intentar("17-agregar-persona", async () => { await ir("/ajustes"); await p.getByRole("button", { name: "Agregar persona" }).click(); await p.fill("#nombre-persona", "Tomás"); });
 await intentar("18-persona", async () => { await ir("/ajustes"); await p.locator(".lista-personas button").first().click(); });
+// Ana, que no administra: ve el LLM sin poder cambiarlo y puede cambiar su contraseña.
+const ctxAna = await contexto();
+await entrarComoAna(ctx, ctxAna);
+p = await ctxAna.newPage();
+await intentar("19-ajustes-persona", () => ir("/ajustes"));
+await intentar("20-cambiar-contrasena", async () => { await ir("/ajustes"); await p.getByRole("button", { name: "Cambiar contraseña" }).click(); });
+// Al final: restablecer le cierra la sesión a Ana.
+p = admin;
+await intentar("21-contrasena-temporal", async () => {
+  await ir("/ajustes"); await p.locator(".lista-personas button").first().click(); await p.waitForTimeout(700);
+  await p.getByRole("button", { name: "Restablecer contraseña" }).click(); await p.locator(".clave-temporal").waitFor();
+});
 p = sinSesion;
 await intentar("14-landing", () => ir("/"));
 await intentar("15-iniciar-sesion", async () => { await ir("/"); await p.getByRole("button", { name: "Iniciar sesión" }).click(); });
+// Se pide aquí: los pasos de arriba le cambian la contraseña a Ana.
+const temporal = await anaTemporal(ctx);
 await intentar("16-crear-contrasena", async () => {
   await ir("/"); await p.getByRole("button", { name: "Iniciar sesión" }).click();
   await p.fill("#usuario", "ana"); await p.fill("#contrasena", temporal); await p.getByRole("button", { name: "Entrar" }).click();

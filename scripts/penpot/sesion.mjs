@@ -17,3 +17,10 @@ export async function anaTemporal(ctx) {
     : await ctx.request.post(BASE + "api/personas", { data: { nombre: "Ana", usuario: "ana" } });
   return (await r.json()).contrasena;
 }
+
+/** Deja a Ana con sesión en `ctxAna` y una contraseña propia, como quien ya pasó por «Crea tu contraseña». */
+export async function entrarComoAna(ctxAdmin, ctxAna) {
+  await entrar(ctxAna, { usuario: "ana", contrasena: await anaTemporal(ctxAdmin) });
+  const r = await ctxAna.request.put(BASE + "api/sesion/contrasena", { data: { nueva: "ana-demo-recetas" } });
+  if (!r.ok()) throw new Error(`Ana no pudo crear su contraseña: ${r.status()}`);
+}

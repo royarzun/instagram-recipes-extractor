@@ -9,7 +9,7 @@ refleja en el prototipo en el mismo trabajo**, no después.
 |---|---|
 | Mapa de la app | Tarjetas de cada pantalla (pestañas, detalle, hojas) y los flujos de usuario, como diagrama |
 | Pantallas iPhone | Cada pantalla en un marco de iPhone Pro Max, con su nombre y ruta |
-| Prototipo | Un tablero por pantalla (440×956) con zonas clickeables `Zona → <destino>` y cuatro flujos: «Recorrido completo» (Inicio), «Ver lo cocinado» (Cocinadas por fecha), «Entrar y administrar personas» (Landing) y «Primer ingreso de una persona» (Crea tu contraseña) |
+| Prototipo | Un tablero por pantalla (440×956) con zonas clickeables `Zona → <destino>` y cinco flujos: «Recorrido completo» (Inicio), «Ver lo cocinado» (Cocinadas por fecha), «Entrar y administrar personas» (Landing), «Primer ingreso de una persona» (Crea tu contraseña) y «Cuenta de una persona» (Ajustes — persona) |
 | Diseño — Cuentas | La propuesta de cuentas y sesiones aprobada antes de implementarla, con sus decisiones. Referencia: lo vigente está en las otras páginas |
 
 ## Convenciones
