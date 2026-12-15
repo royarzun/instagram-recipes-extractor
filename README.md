@@ -41,7 +41,8 @@ Corre en tu equipo, con el LLM que elijas.
 Lo que no estaba en el post y calculó la IA se marca con **≈**, para que sepas qué revisar.
 
 > [!NOTE]
-> Es un prototipo para uso personal: una biblioteca por instalación, sin cuentas de usuario.
+> Es un prototipo para uso personal o de tu casa. Sin configurar nada es una sola biblioteca; con una cuenta de admin,
+> cada persona tiene su cuenta y su biblioteca. Ver [Cuentas](#cuentas).
 
 ## Empezar
 
