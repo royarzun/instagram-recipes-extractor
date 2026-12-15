@@ -118,7 +118,9 @@ RECETAS_CONTRASENA=elige-una
 
 El navegador pedirá usuario y contraseña; el usuario puede ser cualquiera.
 
-En iPhone, **Compartir → Agregar a inicio** la deja como una app.
+Instálala como app: en iPhone, **Compartir → Agregar a inicio**; en Android, **⋮ → Instalar app**. Así se abre a
+pantalla completa, con su ícono, y muestra las recetas que ya viste aunque el equipo esté apagado. Para eso necesita HTTPS:
+entra por Tailscale. En Android, además, aparece al **compartir** un post desde Instagram, y lo deja listo para agregar.
 
 > [!WARNING]
 > No publiques la app directamente en internet. Está pensada para tu equipo, tu red o una red privada como Tailscale.

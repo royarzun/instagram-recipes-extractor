@@ -1,3 +1,4 @@
+import "./compartido.ts";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -59,3 +60,8 @@ function App() {
 }
 
 createRoot(document.getElementById("raiz")!).render(<App />);
+
+// Permite abrir la app instalada sin conexión. Solo funciona con HTTPS (o en localhost), y en desarrollo estorbaría a Vite.
+if (import.meta.env.PROD && isSecureContext && "serviceWorker" in navigator) {
+  addEventListener("load", () => void navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}

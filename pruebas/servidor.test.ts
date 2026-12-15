@@ -505,3 +505,17 @@ test("compras: cocinarla gasta lo que había, y volver a generar no pierde la li
   assert.deepEqual(a.compras(), []);
   a.cerrar();
 });
+
+test("la app instalable: el service worker y los íconos se sirven sin caché larga, y lo compartido abre la app", async () => {
+  for (const [nombre, tipo] of ([["sw.js", "text/javascript"], ["icono-192.png", "image/png"], ["icono-apple.png", "image/png"], ["app.webmanifest", "application/manifest+json"]] as const)) {
+    writeFileSync(path.join(tmp, nombre), "x");
+    const r = await montar(proveedorFalso().proveedor).pedir("/" + nombre);
+    assert.equal(r.status, 200, nombre);
+    assert.ok(r.headers.get("content-type")!.startsWith(tipo), nombre);
+    assert.equal(r.headers.get("cache-control"), "no-cache");
+  }
+  writeFileSync(path.join(tmp, "index.html"), "<!doctype html>");
+  const compartido = await montar(proveedorFalso().proveedor).pedir("/?text=" + encodeURIComponent("Mira https://www.instagram.com/reel/AAAAA/"));
+  assert.equal(compartido.status, 200);
+  assert.equal(await compartido.text(), "<!doctype html>");
+});
