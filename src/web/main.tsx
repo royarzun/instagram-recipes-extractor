@@ -10,6 +10,9 @@ import { Historial } from "./Historial.tsx";
 import { Inicio } from "./Inicio.tsx";
 import { Tablero } from "./Tablero.tsx";
 import { leerRutaReceta } from "../comun/rutaCocinar.ts";
+import type { Sesion } from "../comun/cuentas.ts";
+import { api, mensajeDe } from "./api.ts";
+import { CrearContrasena, Ingresar, Landing, SesionActual } from "./sesion.tsx";
 import { llegar, rutaActual } from "./navegacion.ts";
 import { Icono } from "./piezas.tsx";
 import "./estilo.css";
@@ -59,7 +62,32 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("raiz")!).render(<App />);
+/** Sin sesión, cualquier ruta muestra la landing. La ruta pedida queda en la dirección: al entrar, se llega a ella. */
+function Raiz() {
+  const [sesion, setSesion] = useState<Sesion | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [ingresando, setIngresando] = useState(false);
+  useEffect(() => {
+    api<Sesion>("/sesion").then(setSesion, (e) => setError(mensajeDe(e)));
+    const terminada = () => { setIngresando(true); setSesion({ modo: "cuentas", persona: null }); };
+    addEventListener("sesion-terminada", terminada);
+    return () => removeEventListener("sesion-terminada", terminada);
+  }, []);
+  if (!sesion) return error ? <main className="pagina angosto"><p className="aviso" role="alert">{error}</p></main> : null;
+  const cambiar = (s: Sesion) => { setIngresando(false); setSesion(s); if (s.modo === "cuentas" && s.persona) void api<Sesion>("/sesion").then(setSesion, () => {}); };
+  const persona = sesion.modo === "cuentas" ? sesion.persona : null;
+  const listo = (p: NonNullable<typeof persona>) => cambiar({ modo: "cuentas", persona: p });
+  return (
+    <SesionActual.Provider value={{ sesion, cambiar }}>
+      {sesion.modo === "abierto" ? <App />
+        : !persona ? (ingresando ? <Ingresar volver={() => setIngresando(false)} listo={listo} /> : <Landing entrar={() => setIngresando(true)} />)
+        : persona.temporal ? <CrearContrasena persona={persona} listo={listo} />
+        : <App key={persona.id} />}
+    </SesionActual.Provider>
+  );
+}
+
+createRoot(document.getElementById("raiz")!).render(<Raiz />);
 
 // Permite abrir la app instalada sin conexión. Solo funciona con HTTPS (o en localhost), y en desarrollo estorbaría a Vite.
 if (import.meta.env.PROD && isSecureContext && "serviceWorker" in navigator) {

@@ -28,7 +28,9 @@ const REALES: Herramientas = { leerPost, descargarVideos, capturar, transcribir,
 /** Procesa los posts de a uno, con pausas entre visitas a Instagram. */
 export class Cola {
   #activa: Promise<void> | null = null;
-  #ultimaVisita = 0;
+  /** Compartidas entre las colas de todas las personas: con más cuentas no se visita Instagram más seguido ni de a dos. */
+  static #ultimaVisita = 0;
+  static #fila: Promise<unknown> = Promise.resolve();
   #almacen: Almacen;
   #carpeta: string;
   #elegido: () => { proveedor: Proveedor; modelo: string };
@@ -79,9 +81,13 @@ export class Cola {
     }
   }
 
-  async #visitar<T>(f: () => Promise<T>): Promise<T> {
-    await esperar(Math.max(0, this.#ultimaVisita + this.#h.pausaMs - Date.now()));
-    try { return await f(); } finally { this.#ultimaVisita = Date.now(); }
+  #visitar<T>(f: () => Promise<T>): Promise<T> {
+    const visita = Cola.#fila.then(async () => {
+      await esperar(Math.max(0, Cola.#ultimaVisita + this.#h.pausaMs - Date.now()));
+      try { return await f(); } finally { Cola.#ultimaVisita = Date.now(); }
+    });
+    Cola.#fila = visita.catch(() => {});
+    return visita;
   }
 
   /** Devuelve una advertencia si quedó listo, pero no como se pidió. */
