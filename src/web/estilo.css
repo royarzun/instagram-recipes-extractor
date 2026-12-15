@@ -406,3 +406,9 @@ details.cocinadas { border-bottom: 1px solid var(--linea); }
 .calidad p { margin: 4px 0; }
 .angosto > section { margin-top: 40px; }
 .angosto > section h2 { margin-bottom: 10px; }
+
+/* Instalada en el teléfono se comporta como app: tocar no selecciona texto de botones ni abre el menú de enlaces e imágenes. */
+.pestanas, button, .boton, .fichita { -webkit-user-select: none; user-select: none; }
+@media (display-mode: standalone) {
+  a, img, video { -webkit-touch-callout: none; }
+}

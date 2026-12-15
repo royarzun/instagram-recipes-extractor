@@ -4,6 +4,7 @@ import { api, mensajeDe, useApi } from "./api.ts";
 import type { TableroPropio } from "../comun/tableros.ts";
 import { Cabecera, Foto, Icono } from "./piezas.tsx";
 import { CrearTablero } from "./GuardarEn.tsx";
+import { tomarCompartido } from "./compartido.ts";
 
 const ESTADOS = { pendiente: "En espera", procesando: "Procesando…", listo: "Lista", error: "Con problema" } as const;
 
@@ -29,7 +30,7 @@ function ElegirTableros({ elegidos, cambiar, propios: { propios, error, recargar
 }
 
 export function Agregar() {
-  const [enlaces, setEnlaces] = useState("");
+  const [enlaces, setEnlaces] = useState(() => tomarCompartido() ?? "");
   const [conVideo, setConVideo] = useState(true);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);

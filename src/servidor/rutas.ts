@@ -271,7 +271,7 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
     return archivo(path.join(videos, x, nombre), c.req.header("range"), nombre.includes("-") ? "private, max-age=86400" : "private, no-cache");
   });
   app.get("/assets/:nombre{[\\w.-]+}", (c) => archivo(path.join(web, "assets", c.req.param("nombre")), undefined, "public, max-age=31536000, immutable"));
-  app.get("/:nombre{(icono\\.svg|icono\\.png|app\\.webmanifest)}", (c) => archivo(path.join(web, c.req.param("nombre")), undefined, "no-cache"));
+  app.get("/:nombre{(icono\\.svg|icono(-192|-apple)?\\.png|app\\.webmanifest|sw\\.js)}", (c) => archivo(path.join(web, c.req.param("nombre")), undefined, "no-cache"));
   app.get("*", () => archivo(path.join(web, "index.html"), undefined, "no-cache"));
   return app;
 }
