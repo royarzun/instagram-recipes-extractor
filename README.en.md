@@ -39,7 +39,8 @@ Runs on your own machine, with the LLM of your choice.
 Anything that wasn't in the post and was filled in by the AI is marked with **≈**, so you know what to double-check.
 
 > [!NOTE]
-> This is a prototype for personal use: one library per install, no user accounts.
+> This is a prototype for personal or household use. Out of the box it's a single library; with an admin account, each
+> person gets their own account and library. See [Accounts](#accounts).
 
 ## Getting started
 
@@ -112,16 +113,34 @@ The command prints the address to open on your phone.
 
 ```sh
 RECETAS_HOST=0.0.0.0
-RECETAS_CONTRASENA=pick-one
+RECETAS_ADMIN_USUARIO=your-name
+RECETAS_ADMIN_CONTRASENA=pick-a-long-one
 ```
 
-The browser will ask for a username and password; the username can be anything.
+The app will show its landing page and ask you to sign in.
 
 On iPhone, **Share → Add to Home Screen** turns it into an app.
 
 > [!WARNING]
 > Don't expose the app directly to the internet. It's meant for your computer, your network, or a private network such as
 > Tailscale.
+
+## Accounts
+
+With `RECETAS_ADMIN_USUARIO` and `RECETAS_ADMIN_CONTRASENA` in `.env`, the app asks you to sign in. The admin signs in with
+those credentials and creates everyone else's accounts in **Ajustes → Personas** (Settings → People). Each person gets
+their own library: recipes, boards, shopping list, history and videos.
+
+- When an account is created, or its password is reset, the app shows a temporary password to hand over. The person picks
+  their own the first time they sign in.
+- The LLM and its model belong to the whole installation: only the admin changes them.
+- The admin's password lives in `.env`: to change it, edit it there and restart. That ends their open sessions.
+- A session lasts 30 days since it was last used. After 5 failed attempts you have to wait a minute.
+- The recipes you had before turning accounts on stay in the admin's library.
+- Without an admin account, the app works as always: no sign-in and a single library.
+
+If you were using `RECETAS_CONTRASENA`, it still works: sign in as `admin` with that password. Switch to the new variables
+when you can.
 
 ## Configuration
 
@@ -136,7 +155,8 @@ Everything goes in the `.env` file. Restart the app to apply changes; with Docke
 | `OLLAMA_URL` | Use Ollama. With Docker: `http://host.docker.internal:11434` | |
 | `RECETAS_HOST` | Where the app can be reached from. `0.0.0.0` opens it to your network | `127.0.0.1` |
 | `RECETAS_PUERTO` | Port | `3210` |
-| `RECETAS_CONTRASENA` | Password to get in | No password |
+| `RECETAS_ADMIN_USUARIO` | Admin username. See [Accounts](#accounts) | `admin` |
+| `RECETAS_ADMIN_CONTRASENA` | Admin password. Without it, the app doesn't ask you to sign in | No accounts |
 | `WHISPER_MODELO` | Model that transcribes the audio. A bigger one is more accurate and slower | `small` |
 | `YTDLP` | Path to your own `yt-dlp` | Latest version, via `uvx` |
 | `RECETAS_DATOS` | Data folder. Only without Docker | `datos/` |
@@ -186,7 +206,9 @@ If you run Ollama on your own machine, none of this leaves it.
 
 ## Your data
 
-Recipes, photos and videos stay on your machine: in the `datos/` folder or, with Docker, in the `recetas` volume.
+Recipes, photos and videos stay on your machine: in the `datos/` folder or, with Docker, in the `recetas` volume. With
+[accounts](#accounts), the admin's library lives right there, each person's in `personas/<number>/` and the accounts in
+`cuentas.db`.
 
 **Backing up.** Without Docker, stop the app and copy the `datos/` folder. With Docker:
 
