@@ -4,7 +4,7 @@
 // Uso: node scripts/penpot/zonas.mjs <carpeta que contiene png/>   (playwright: ver README.md)
 import { chromium } from "playwright";
 import { writeFileSync } from "node:fs";
-import { anaTemporal, BASE, entrar } from "./sesion.mjs";
+import { anaTemporal, BASE, entrar, entrarComoAna } from "./sesion.mjs";
 const b = await chromium.launch();
 const contexto = () => b.newContext({ viewport: { width: 440, height: 868 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, reducedMotion: "reduce",
   userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1" });
@@ -39,7 +39,21 @@ await zonas("04-ajustes", () => ir("/ajustes"), [...tabs,
 const abrirHoja = async (boton) => { await ir("/ajustes"); await boton().click(); await quieto(); };
 await zonas("17-agregar-persona", () => abrirHoja(() => p.getByRole("button", { name: "Agregar persona" })), [
   ["dialog[open] button[aria-label*='errar']", "04-ajustes"], [() => p.locator("dialog[open]").getByRole("button", { name: "Crear cuenta" }), "04-ajustes"]]);
-await zonas("18-persona", () => abrirHoja(() => p.locator(".lista-personas button").first()), [["dialog[open] button[aria-label*='errar']", "04-ajustes"]]);
+await zonas("18-persona", () => abrirHoja(() => p.locator(".lista-personas button").first()), [["dialog[open] button[aria-label*='errar']", "04-ajustes"],
+  [() => p.locator("dialog[open]").getByRole("button", { name: "Restablecer contraseña" }), "21-contrasena-temporal"]]);
+// Ana, que no administra.
+const admin = p, ctxAna = await contexto();
+await entrarComoAna(ctx, ctxAna);
+p = await ctxAna.newPage();
+await zonas("19-ajustes-persona", () => ir("/ajustes"), [...tabs.slice(0, 3),
+  [() => p.getByRole("button", { name: "Cambiar contraseña" }), "20-cambiar-contrasena"], [() => p.getByRole("button", { name: "Cerrar sesión" }), "14-landing"]]);
+await zonas("20-cambiar-contrasena", () => abrirHoja(() => p.getByRole("button", { name: "Cambiar contraseña" })), [
+  ["dialog[open] button[aria-label*='errar']", "19-ajustes-persona"], [() => p.locator("dialog[open]").getByRole("button", { name: "Guardar" }), "19-ajustes-persona"]]);
+p = admin;
+await zonas("21-contrasena-temporal", async () => {
+  await abrirHoja(() => p.locator(".lista-personas button").first()); await p.waitForTimeout(700);
+  await p.locator("dialog[open]").getByRole("button", { name: "Restablecer contraseña" }).click(); await p.locator(".clave-temporal").waitFor();
+}, [["dialog[open] button[aria-label*='errar']", "04-ajustes"], [() => p.locator("dialog[open]").getByRole("button", { name: "Listo" }), "04-ajustes"]]);
 await zonas("05-tablero", () => ir("/tablero/2"), [...tabs, ["a[aria-label='Volver al inicio']", "01-inicio"], ["a[href='#/receta/8']", "07-receta"]]);
 await zonas("06-cocinadas", () => ir("/cocinadas"), [...tabs, ["a[aria-label='Volver a Cocinadas']", "01-inicio"]]);
 await zonas("07-receta", () => ir("/receta/8"), [
