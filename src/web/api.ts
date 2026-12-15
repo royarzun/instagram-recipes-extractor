@@ -39,9 +39,18 @@ export async function api<T>(ruta: string, metodo = "GET", cuerpo?: unknown): Pr
     body: esForm ? cuerpo : cuerpo ? JSON.stringify(cuerpo) : undefined,
   }).catch(() => { throw new Error("No hay conexión con el servidor. Revisa que siga encendido."); });
   const datos = await r.json().catch(() => null);
+  // La sesión venció o la cerraron desde otro lado (cambio o restablecimiento de contraseña): se vuelve a la landing.
+  if (r.status === 401 && ruta !== "/sesion") dispatchEvent(new Event("sesion-terminada"));
   if (!r.ok) throw new Error(datos?.error ?? `Error ${r.status}`);
   if (metodo === "GET") cache.set(ruta, datos); else if (!parchar(ruta, metodo, cuerpo, datos)) cache.clear();
   return datos as T;
+}
+
+/** Lo guardado es de quien entró: al entrar o salir se borra, para que otra persona en el mismo teléfono no lo vea. */
+export async function olvidarTodo() {
+  cache.clear();
+  // Sin HTTPS no existe `caches`.
+  await globalThis.caches?.delete("datos").catch(() => false);
 }
 
 export const mensajeDe = (e: unknown) => (e instanceof Error ? e.message : String(e));

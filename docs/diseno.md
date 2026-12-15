@@ -10,7 +10,7 @@ Instagram en fichas estándar, con un clip del video por paso. Público: persona
 | Tema | Decisión |
 |---|---|
 | Instalación | Docker para quien usa API key. Ejecución directa (`npm start`) para quien usa la sesión de Claude Code, porque en macOS vive en el llavero y un contenedor no la lee |
-| Usuarios | Una biblioteca por instalación, sin cuentas, contraseña opcional |
+| Usuarios | Sin admin en `.env`, una biblioteca sin inicio de sesión. Con admin, cuentas: él crea las demás (no hay registro abierto) y cada persona tiene su propia biblioteca, en su propia carpeta. El LLM es de la instalación y lo elige el admin. Sesión por cookie de 30 días. Diseños en Penpot, página «Diseño — Cuentas» (2026-12-15) |
 | Entrada | Carga masiva con la exportación oficial (JSON); link pegado para las nuevas; Atajo de iOS si funciona al probarlo |
 | Instagram | Nunca se piden contraseña ni cookies. Descarga anónima con `yt-dlp`, subida manual si falla. Avisar que los términos prohíben la recolección automatizada |
 | LLM | El usuario elige: Gemini, OpenAI, Claude, OpenRouter; Ollama experimental. Debe aceptar imágenes |

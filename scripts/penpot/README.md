@@ -9,7 +9,8 @@ refleja en el prototipo en el mismo trabajo**, no después.
 |---|---|
 | Mapa de la app | Tarjetas de cada pantalla (pestañas, detalle, hojas) y los flujos de usuario, como diagrama |
 | Pantallas iPhone | Cada pantalla en un marco de iPhone Pro Max, con su nombre y ruta |
-| Prototipo | Un tablero por pantalla (440×956) con zonas clickeables `Zona → <destino>` y dos flujos: «Recorrido completo» (Inicio) y «Ver lo cocinado» (Cocinadas por fecha) |
+| Prototipo | Un tablero por pantalla (440×956) con zonas clickeables `Zona → <destino>` y cuatro flujos: «Recorrido completo» (Inicio), «Ver lo cocinado» (Cocinadas por fecha), «Entrar y administrar personas» (Landing) y «Primer ingreso de una persona» (Crea tu contraseña) |
+| Diseño — Cuentas | La propuesta de cuentas y sesiones aprobada antes de implementarla, con sus decisiones. Referencia: lo vigente está en las otras páginas |
 
 ## Convenciones
 
@@ -31,8 +32,10 @@ refleja en el prototipo en el mismo trabajo**, no después.
    ```
    npm run build
    RECETAS_DATOS=/tmp/recetas-demo node scripts/demo.ts
-   RECETAS_DATOS=/tmp/recetas-demo RECETAS_PUERTO=3299 RECETAS_CONTRASENA= node src/servidor/index.ts
+   RECETAS_DATOS=/tmp/recetas-demo RECETAS_PUERTO=3299 RECETAS_ADMIN_USUARIO=demo RECETAS_ADMIN_CONTRASENA=demo-recetas node src/servidor/index.ts
    ```
+   Con esa cuenta de demostración (`sesion.mjs`) los scripts entran como admin y crean a «Ana», con contraseña temporal,
+   para capturar Personas y «Crea tu contraseña».
 3. Si la pantalla o la hoja es nueva, agregarla en `capturar.mjs` y sus zonas en `zonas.mjs`.
 4. `node scripts/penpot/capturar.mjs <salida>/png` y luego `node scripts/penpot/zonas.mjs <salida>`.
 5. Con el plugin Penpot MCP conectado al archivo: reemplazar el relleno de la captura que cambió en «Pantallas iPhone» y en

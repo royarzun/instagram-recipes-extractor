@@ -21,7 +21,7 @@ after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const NUTRICION: Nutricion = { total: { kcal: 1000, proteinas: 60, carbohidratos: 80, azucares: 10, grasas: 40, saturadas: 12, fibra: 9, sodio: 1500 }, supuestos: [], sinContar: ["sal"] };
 
-function montar(proveedor: Proveedor, h: Partial<Herramientas> = {}, contrasena = "") {
+function montar(proveedor: Proveedor, h: Partial<Herramientas> = {}) {
   const almacen = new Almacen(":memory:");
   const cola = new Cola(almacen, tmp, () => ({ proveedor, modelo: "m" }), {
     pausaMs: 0,
@@ -33,7 +33,7 @@ function montar(proveedor: Proveedor, h: Partial<Herramientas> = {}, contrasena 
     capturar: async () => ({ fps: 2, total: 20, hojas: [Buffer.from("jpg")] }),
     ...h,
   });
-  const app = crearRutas({ almacen, cola, proveedores: [proveedor], videos: tmp, web: tmp, contrasena });
+  const app = crearRutas({ almacen, cola, proveedores: [proveedor], videos: tmp, web: tmp });
   const pedir = (ruta: string, method = "GET", cuerpo?: unknown, headers: Record<string, string> = {}) =>
     app.request("http://localhost" + ruta, { method, headers: { host: "localhost", "content-type": "application/json", ...headers }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
   return { almacen, cola, app, pedir };
@@ -135,13 +135,10 @@ test("los videos se sirven por rangos y no se puede salir de la carpeta", async 
   for (const x of [`/archivos/${AAA}/..%2F..%2Fsecreto`, "/archivos/..%2Fx/01.mp4", `/archivos/${AAA}/post.json`]) assert.equal((await pedir(x)).status, 404, x);
 });
 
-test("la contraseña protege todo, y otra página no puede escribir", async () => {
-  const { pedir } = montar(proveedorFalso({}).proveedor, {}, "clave ñ");
-  const con = (c: string) => ({ authorization: "Basic " + Buffer.from(`yo:${c}`).toString("base64") });
-  assert.equal((await pedir("/api/recetas")).status, 401);
-  assert.equal((await pedir(`/archivos/${AAA}/01.mp4`, "GET", undefined, con("otra"))).status, 401);
-  assert.equal((await pedir("/api/recetas", "GET", undefined, con("clave ñ"))).status, 200);
-  assert.equal((await pedir("/api/posts", "POST", { enlaces: "x", conVideo: true }, { ...con("clave ñ"), origin: "https://malo.example" })).status, 403);
+test("otra página no puede escribir", async () => {
+  const { pedir } = montar(proveedorFalso({}).proveedor);
+  assert.equal((await pedir("/api/posts", "POST", { enlaces: "x", conVideo: true }, { origin: "https://malo.example" })).status, 403);
+  assert.equal((await pedir("/api/recetas", "GET", undefined, { origin: "https://malo.example" })).status, 200);
 });
 
 test("lo que quedó a medias al apagar se retoma", () => {

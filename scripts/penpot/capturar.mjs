@@ -4,16 +4,21 @@
 //   node scripts/penpot/capturar.mjs <carpeta de salida>   (playwright: ver README.md)
 // Al agregar una pantalla o una hoja nueva, sumar aquí su `intentar(...)` y en zonas.mjs sus zonas clickeables.
 import { chromium } from "playwright";
-const BASE = "http://127.0.0.1:3299/";
+import { anaTemporal, BASE, entrar } from "./sesion.mjs";
 const OUT = process.argv[2];
 const b = await chromium.launch();
-const ctx = await b.newContext({
+const contexto = () => b.newContext({
   viewport: { width: 440, height: 868 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: "light", reducedMotion: "reduce",
   userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1",
 });
-const p = await ctx.newPage();
-p.on("dialog", d => d.dismiss());
-const quieto = async () => { await p.waitForLoadState("networkidle"); await p.evaluate(() => document.querySelectorAll("video").forEach(v => v.pause())); await p.waitForTimeout(600); };
+// El admin ve su biblioteca (la de demostración) y la sección Personas; sin sesión se ven la landing y el inicio de sesión.
+const ctx = await contexto(), anonimo = await contexto();
+await entrar(ctx);
+const temporal = await anaTemporal(ctx);
+let p = await ctx.newPage();
+const admin = p, sinSesion = await anonimo.newPage();
+for (const x of [admin, sinSesion]) x.on("dialog", d => d.dismiss());
+const quieto = async () => { await p.waitForLoadState("networkidle"); await p.evaluate(() => document.querySelectorAll("video").forEach(v => v.pause())); await p.waitForTimeout(700); };
 const ir = async (h) => { await p.goto(BASE + "#" + h); await p.reload(); await quieto(); };
 const foto = async (n) => { await quieto(); await p.screenshot({ path: `${OUT}/${n}.png` }); console.log("ok", n); };
 const intentar = async (n, f) => { try { await f(); await foto(n); } catch (e) { console.log("FALLO", n, e.message.split("\n")[0]); } };
@@ -31,4 +36,14 @@ await intentar("10-guardar-en-tablero", async () => { await ir("/receta/8"); awa
 await intentar("11-que-tienes", async () => { await ir("/receta/8"); await p.locator("button[aria-haspopup=dialog]").filter({ hasText: /falta|Tienes todo/ }).first().click(); });
 await intentar("12-anotar-cocinada", async () => { await ir("/receta/8"); await p.getByRole("button", { name: /Marcar (otra vez|como cocinada)/ }).first().click(); });
 await intentar("13-crear-tablero", async () => { await ir("/"); await p.getByRole("button", { name: "Nuevo" }).click(); });
+await intentar("17-agregar-persona", async () => { await ir("/ajustes"); await p.getByRole("button", { name: "Agregar persona" }).click(); await p.fill("#nombre-persona", "Tomás"); });
+await intentar("18-persona", async () => { await ir("/ajustes"); await p.locator(".lista-personas button").first().click(); });
+p = sinSesion;
+await intentar("14-landing", () => ir("/"));
+await intentar("15-iniciar-sesion", async () => { await ir("/"); await p.getByRole("button", { name: "Iniciar sesión" }).click(); });
+await intentar("16-crear-contrasena", async () => {
+  await ir("/"); await p.getByRole("button", { name: "Iniciar sesión" }).click();
+  await p.fill("#usuario", "ana"); await p.fill("#contrasena", temporal); await p.getByRole("button", { name: "Entrar" }).click();
+  await p.getByRole("heading", { name: "Crea tu contraseña" }).waitFor();
+});
 await b.close();

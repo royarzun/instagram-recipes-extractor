@@ -1,9 +1,9 @@
 import { createReadStream } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { Hono } from "hono";
+import { Hono, type ErrorHandler, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -19,13 +19,30 @@ import type { Proveedor } from "./llm/proveedor.ts";
 import { aSchemaOrg } from "./schemaorg.ts";
 import { duracion } from "./video.ts";
 
-interface Partes { almacen: Almacen; cola: Cola; proveedores: Proveedor[]; videos: string; web: string; contrasena: string }
+/** `ajustes`: dónde se guarda el LLM elegido, que es de toda la instalación. Si falta, es el mismo almacén. */
+interface Partes { almacen: Almacen; cola: Cola; proveedores: Proveedor[]; videos: string; web: string; ajustes?: Almacen }
 
 const TIPOS: Record<string, string> = { ".mp4": "video/mp4", ".jpg": "image/jpeg", ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".png": "image/png", ".woff2": "font/woff2" };
 
-const falla = (status: 400 | 401 | 403 | 404 | 409 | 502, message: string) => new HTTPException(status, { message });
-const iguales = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
+export const falla = (status: 400 | 401 | 403 | 404 | 409 | 429 | 502, message: string) => new HTTPException(status, { message });
+
+/** Otra página abierta en el navegador no debe poder escribir aquí. También pone las cabeceras de seguridad. */
+export const seguridad: MiddlewareHandler = async (c, next) => {
+  const origen = c.req.header("origin");
+  if (c.req.method !== "GET" && c.req.method !== "HEAD" && origen && URL.parse(origen)?.host !== c.req.header("host")) throw falla(403, "Origen no permitido.");
+  await next();
+  c.header("x-content-type-options", "nosniff");
+  c.header("referrer-policy", "no-referrer");
+  c.header("content-security-policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'");
+};
+
+export const alFallar: ErrorHandler = (e, c) => {
+  if (e instanceof HTTPException) return e.res ?? c.json({ error: e.message }, e.status);
+  if (e instanceof z.ZodError) return c.json({ error: "Datos no válidos: " + z.prettifyError(e) }, 400);
+  console.error(e);
+  return c.json({ error: "Error interno. Revisa la terminal del servidor." }, 500);
+};
 
 /** Sirve un archivo con rangos: Safari no reproduce ni salta en un video sin ellos. */
 async function archivo(ruta: string, rango: string | undefined, cache: string): Promise<Response> {
@@ -44,29 +61,11 @@ async function archivo(ruta: string, rango: string | undefined, cache: string): 
   return new Response(info.size ? (Readable.toWeb(createReadStream(ruta, { start: inicio, end: fin })) as ReadableStream) : null, { status, headers });
 }
 
-export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena }: Partes) {
+/** Las rutas de una biblioteca. Quién puede entrar lo decide acceso.ts, antes de llegar aquí. */
+export function crearRutas({ almacen, cola, proveedores, videos, web, ajustes = almacen }: Partes) {
   const app = new Hono();
-
-  app.onError((e, c) => {
-    if (e instanceof HTTPException) return e.res ?? c.json({ error: e.message }, e.status);
-    if (e instanceof z.ZodError) return c.json({ error: "Datos no válidos: " + z.prettifyError(e) }, 400);
-    console.error(e);
-    return c.json({ error: "Error interno. Revisa la terminal del servidor." }, 500);
-  });
-
-  app.use(async (c, next) => {
-    if (contrasena) {
-      const dada = Buffer.from((c.req.header("authorization") ?? "").replace(/^Basic /i, ""), "base64").toString().replace(/^[^:]*:/, "");
-      if (!iguales(dada, contrasena)) return c.text("Contraseña requerida", 401, { "www-authenticate": 'Basic realm="Recetas", charset="UTF-8"' });
-    }
-    // Otra página abierta en el navegador no debe poder escribir aquí.
-    const origen = c.req.header("origin");
-    if (c.req.method !== "GET" && c.req.method !== "HEAD" && origen && URL.parse(origen)?.host !== c.req.header("host")) throw falla(403, "Origen no permitido.");
-    await next();
-    c.header("x-content-type-options", "nosniff");
-    c.header("referrer-policy", "no-referrer");
-    c.header("content-security-policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'");
-  });
+  app.onError(alFallar);
+  app.use(seguridad);
 
   const codigo = (c: { req: { param(n: "codigo"): string } }) => {
     const v = c.req.param("codigo");
@@ -247,7 +246,7 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
   });
 
   app.get("/api/ajustes", (c) => c.json({
-    proveedor: almacen.ajuste("proveedor"), modelo: almacen.ajuste("modelo"),
+    proveedor: ajustes.ajuste("proveedor"), modelo: ajustes.ajuste("modelo"),
     proveedores: proveedores.map(({ id, nombre, modeloPorDefecto }) => ({ id, nombre, modeloPorDefecto })),
   }));
   app.get("/api/modelos/:proveedor", async (c) => {
@@ -257,8 +256,8 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
   });
   app.put("/api/ajustes", async (c) => {
     const a = z.object({ proveedor: z.enum(proveedores.map((p) => p.id)), modelo: z.string().trim().min(1).max(200).regex(/^[^-\s]\S*$/) }).parse(await c.req.json());
-    almacen.guardarAjuste("proveedor", a.proveedor);
-    almacen.guardarAjuste("modelo", a.modelo);
+    ajustes.guardarAjuste("proveedor", a.proveedor);
+    ajustes.guardarAjuste("modelo", a.modelo);
     return c.json({ ok: true });
   });
 
@@ -271,6 +270,7 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, contrasena
     return archivo(path.join(videos, x, nombre), c.req.header("range"), nombre.includes("-") ? "private, max-age=86400" : "private, no-cache");
   });
   app.get("/assets/:nombre{[\\w.-]+}", (c) => archivo(path.join(web, "assets", c.req.param("nombre")), undefined, "public, max-age=31536000, immutable"));
+  app.get("/portada/:nombre{[1-4]\\.jpg}", (c) => archivo(path.join(web, "portada", c.req.param("nombre")), undefined, "public, max-age=86400"));
   app.get("/:nombre{(icono\\.svg|icono(-192|-apple)?\\.png|app\\.webmanifest|sw\\.js)}", (c) => archivo(path.join(web, c.req.param("nombre")), undefined, "no-cache"));
   app.get("*", () => archivo(path.join(web, "index.html"), undefined, "no-cache"));
   return app;

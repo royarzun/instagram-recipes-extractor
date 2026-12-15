@@ -113,10 +113,11 @@ El comando muestra la dirección que debes abrir en el teléfono.
 
 ```sh
 RECETAS_HOST=0.0.0.0
-RECETAS_CONTRASENA=elige-una
+RECETAS_ADMIN_USUARIO=tu-nombre
+RECETAS_ADMIN_CONTRASENA=elige-una-larga
 ```
 
-El navegador pedirá usuario y contraseña; el usuario puede ser cualquiera.
+La app mostrará su portada y pedirá iniciar sesión.
 
 Instálala como app: en iPhone, **Compartir → Agregar a inicio**; en Android, **⋮ → Instalar app**. Así se abre a
 pantalla completa, con su ícono, y muestra las recetas que ya viste aunque el equipo esté apagado. Para eso necesita HTTPS:
@@ -124,6 +125,23 @@ entra por Tailscale. En Android, además, aparece al **compartir** un post desde
 
 > [!WARNING]
 > No publiques la app directamente en internet. Está pensada para tu equipo, tu red o una red privada como Tailscale.
+
+## Cuentas
+
+Con `RECETAS_ADMIN_USUARIO` y `RECETAS_ADMIN_CONTRASENA` en `.env`, la app pide iniciar sesión. Quien administra entra con
+esos datos y, en **Ajustes → Personas**, crea las cuentas de los demás. Cada persona tiene su propia biblioteca: recetas,
+tableros, compras, historial y videos.
+
+- Al crear una cuenta, o al restablecer su contraseña, la app da una contraseña temporal para entregársela. La persona elige
+  una propia la primera vez que entra.
+- El LLM y su modelo son de toda la instalación: solo quien administra los cambia.
+- La contraseña del admin manda desde `.env`: para cambiarla, edítala ahí y reinicia. Eso cierra sus sesiones abiertas.
+- La sesión dura 30 días desde la última vez que se usó. Tras 5 intentos fallidos hay que esperar un minuto.
+- Las recetas que tenías antes de activar las cuentas quedan en la biblioteca del admin.
+- Sin cuenta de admin, la app funciona como siempre: sin inicio de sesión y con una sola biblioteca.
+
+Si venías usando `RECETAS_CONTRASENA`, sigue funcionando: entra con el usuario `admin` y esa contraseña. Cámbiala por las
+variables nuevas cuando puedas.
 
 ## Configuración
 
@@ -138,7 +156,8 @@ Todo va en el archivo `.env`. Reinicia la app para aplicar los cambios; con Dock
 | `OLLAMA_URL` | Usar Ollama. Con Docker: `http://host.docker.internal:11434` | |
 | `RECETAS_HOST` | Desde dónde se puede entrar. `0.0.0.0` abre la app a tu red | `127.0.0.1` |
 | `RECETAS_PUERTO` | Puerto | `3210` |
-| `RECETAS_CONTRASENA` | Contraseña para entrar | Sin contraseña |
+| `RECETAS_ADMIN_USUARIO` | Usuario de quien administra. Ver [Cuentas](#cuentas) | `admin` |
+| `RECETAS_ADMIN_CONTRASENA` | Su contraseña. Sin ella, la app no pide iniciar sesión | Sin cuentas |
 | `WHISPER_MODELO` | Modelo que transcribe el audio. Uno más grande es más preciso y más lento | `small` |
 | `YTDLP` | Ruta a tu propio `yt-dlp` | La última versión, con `uvx` |
 | `RECETAS_DATOS` | Carpeta de los datos. Solo sin Docker | `datos/` |
@@ -214,7 +233,9 @@ Si usas Ollama en tu propio equipo, nada de esto sale.
 
 ## Tus datos
 
-Las recetas, las fotos y los videos quedan en tu equipo: en la carpeta `datos/` o, con Docker, en el volumen `recetas`.
+Las recetas, las fotos y los videos quedan en tu equipo: en la carpeta `datos/` o, con Docker, en el volumen `recetas`. Con
+[cuentas](#cuentas), la biblioteca del admin está ahí mismo, la de cada persona en `personas/<número>/` y las cuentas en
+`cuentas.db`.
 
 **Respaldar.** Sin Docker, detén la app y copia la carpeta `datos/`. Con Docker:
 
@@ -245,7 +266,9 @@ npm install && npm start        # sin Docker
 | «No respetó el formato de receta» | Elige otro modelo en **Ajustes**. Debe aceptar imágenes |
 | Con Ollama, la respuesta sale mal, cortada o «se repitió sin terminar» | Arranca Ollama con más contexto, como en [Ollama en tu equipo](#ollama-en-tu-equipo), o prueba otro modelo |
 | La pantalla del teléfono se apaga al cocinar | Entra por HTTPS, por ejemplo con [Tailscale](#en-el-celular) |
-| Docker avisa «abierta a la red y sin contraseña» | Es normal: lo dice desde dentro del contenedor. Solo se abre a tu red si cambias `RECETAS_HOST` |
+| Docker avisa «abierta a la red y sin inicio de sesión» | Es normal: lo dice desde dentro del contenedor. Solo se abre a tu red si cambias `RECETAS_HOST` |
+| Nadie recuerda la contraseña de una persona | Quien administra la restablece en **Ajustes → Personas** |
+| Quien administra olvidó su contraseña | Cámbiala en `.env` y reinicia |
 
 ## Uso responsable
 
