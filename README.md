@@ -332,8 +332,18 @@ docker compose -f docker-compose.produccion.yml run --rm --no-deps --user root -
   --entrypoint sh recetas -c 'cp -a /origen/. /datos/ && chown -R node:node /datos'
 ```
 
-Para verla desde el celular, abre `http://IP-DE-TU-EQUIPO:3200` o usa `tailscale serve --bg 3200`. Para respaldarla, usa
-los comandos de [Tus datos](#tus-datos) agregando `-f docker-compose.produccion.yml` a cada `docker compose`.
+Para verla desde el celular, abre `http://IP-DE-TU-EQUIPO:3200` o publícala en Tailscale. Tailscale solo da HTTPS en los
+puertos 443, 8443 y 10000, así que conviene repartirlos así (el 443 suele estar ocupado por otro servicio del equipo):
+
+```sh
+tailscale serve --bg --https=8443 http://127.0.0.1:3200    # producción: la que se usa y se instala en el celular
+tailscale serve --bg --https=10000 http://127.0.0.1:3210   # desarrollo, para probar cambios en el teléfono
+tailscale serve status                                     # muestra las direcciones
+```
+
+Quedan en `https://TU-EQUIPO.TU-TAILNET.ts.net:8443` y `:10000`, solo dentro de tu tailnet, y se mantienen aunque reinicies
+el equipo. Para quitar una: `tailscale serve --https=8443 off`. Para respaldarla, usa los comandos de
+[Tus datos](#tus-datos) agregando `-f docker-compose.produccion.yml` a cada `docker compose`.
 
 **Agregar un LLM.** Si usa la API de *chat completions* de OpenAI, basta una línea en
 [`src/servidor/llm/index.ts`](src/servidor/llm/index.ts). Si no, implementa la interfaz de
