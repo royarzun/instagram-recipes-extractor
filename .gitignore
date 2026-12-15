@@ -6,6 +6,7 @@ semilla/
 datos-dev/
 datos-demo/
 .env
+.env.produccion
 .DS_Store
 __pycache__/
 *.tsbuildinfo
