@@ -1,0 +1,22 @@
+# Copia estable de la app, separada de lo que se desarrolla en esta carpeta: corre la imagen que arma
+# scripts/publicar.sh desde main, con su propio .env.produccion, su propio volumen de datos y el puerto 3200.
+# Uso: npm run publicar (construye y la deja corriendo). Ver «Producción local» en README.md.
+name: recetas-produccion
+services:
+  recetas:
+    image: recetas:produccion
+    restart: unless-stopped
+    env_file:
+      - path: .env.produccion
+        required: true
+    environment:
+      RECETAS_HOST: 0.0.0.0
+      RECETAS_PUERTO: 3210
+    ports:
+      - "${RECETAS_PRODUCCION_HOST:-0.0.0.0}:${RECETAS_PRODUCCION_PUERTO:-3200}:3210"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - datos:/datos
+volumes:
+  datos:

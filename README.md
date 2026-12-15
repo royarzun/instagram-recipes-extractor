@@ -314,6 +314,27 @@ Git ignora `datos/`, `semilla/` y `datos-dev/`, porque traen contenido de tercer
 **Datos de demostración.** `npm run demo` crea `datos-demo/` con ocho recetas, ilustraciones y videos propios, y abre la app
 sobre esa carpeta. No necesita LLM ni Instagram, y es lo que se usa para las capturas y el GIF de este README.
 
+**Producción local.** Para usar la app a diario mientras la desarrollas, deja una copia estable en Docker, separada de esta
+carpeta: corre lo que está en `main`, con su propio `.env.produccion`, su propio volumen de datos y el puerto 3200.
+
+```sh
+cp .env.example .env.produccion   # tus API keys y la cuenta del admin: queda abierta a tu red
+npm run publicar                  # construye origin/main y la deja corriendo en http://localhost:3200
+npm run publicar -- v0.2.0        # u otra referencia
+```
+
+Publicar arma la imagen con `git archive`, así que lo que no esté en esa referencia no entra, y tus datos de producción
+siguen intactos. Si existe `proveedores-locales/Dockerfile`, se agrega encima de la imagen. Para llevar tus recetas actuales
+a producción la primera vez, con la app de desarrollo detenida y antes de `npm run publicar`:
+
+```sh
+docker compose -f docker-compose.produccion.yml run --rm --no-deps --user root -v "$PWD/datos:/origen:ro" \
+  --entrypoint sh recetas -c 'cp -a /origen/. /datos/ && chown -R node:node /datos'
+```
+
+Para verla desde el celular, abre `http://IP-DE-TU-EQUIPO:3200` o usa `tailscale serve --bg 3200`. Para respaldarla, usa
+los comandos de [Tus datos](#tus-datos) agregando `-f docker-compose.produccion.yml` a cada `docker compose`.
+
 **Agregar un LLM.** Si usa la API de *chat completions* de OpenAI, basta una línea en
 [`src/servidor/llm/index.ts`](src/servidor/llm/index.ts). Si no, implementa la interfaz de
 [`proveedor.ts`](src/servidor/llm/proveedor.ts).
