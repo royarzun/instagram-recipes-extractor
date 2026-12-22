@@ -5,7 +5,7 @@ import { nombreFoto, portadaDe } from "../src/comun/foto.ts";
 import type { Resumen } from "../src/comun/receta.ts";
 import { enInicio, tablerosDe } from "../src/comun/tableros.ts";
 import { acomodar, columnasPara, formatoDe, FORMATOS } from "../src/comun/mosaico.ts";
-import { codigosEn } from "../src/servidor/instagram.ts";
+import { fuenteDe, fuentesEn } from "../src/comun/fuentes.ts";
 import { ingrediente } from "./ayuda.ts";
 
 test("las cantidades se redondean a medidas de cocina", () => {
@@ -30,9 +30,38 @@ test("los ingredientes se agrupan en el orden en que aparecen, aunque vengan int
 });
 
 test("encuentra los enlaces de Instagram dentro de cualquier texto, sin repetir", () => {
-  assert.deepEqual(codigosEn(`mira https://www.instagram.com/p/Inventado01/?img_index=1 y instagram.com/reel/Abc_12-3/
-    https://www.instagram.com/alguien/reels/XYZ12345?igsh=a https://instagram.com/p/Inventado01`), ["Inventado01", "Abc_12-3", "XYZ12345"]);
-  assert.deepEqual(codigosEn("https://www.instagram.com/alguien/ https://ejemplo.com/p/Inventado01"), []);
+  assert.deepEqual(fuentesEn(`mira https://www.instagram.com/p/Inventado01/?img_index=1 y instagram.com/reel/Abc_12-3/
+    https://www.instagram.com/alguien/reels/XYZ12345?igsh=a https://instagram.com/p/Inventado01`).map((f) => [f.red, f.codigo, f.url]), [
+    ["instagram", "Inventado01", "https://www.instagram.com/p/Inventado01/"],
+    ["instagram", "Abc_12-3", "https://www.instagram.com/p/Abc_12-3/"],
+    ["instagram", "XYZ12345", "https://www.instagram.com/p/XYZ12345/"],
+  ]);
+  assert.deepEqual(fuentesEn("https://www.instagram.com/alguien/ y nada más"), [], "un perfil no es un post");
+});
+
+test("reconoce TikTok y YouTube, con o sin https, y deja el enlace limpio", () => {
+  const f = fuentesEn(`https://www.tiktok.com/@cocina.demo/video/7234567890123456789?is_from_webapp=1 https://vm.tiktok.com/ZMabc123/
+    tiktok.com/t/ZTdef456/ https://youtu.be/AbCdEfGhIjK?si=x https://www.youtube.com/watch?v=AbCdEfGhIjK&t=30s
+    m.youtube.com/shorts/ZyXwVuTsRqP https://www.youtube.com/@canal https://www.tiktok.com/@cocina.demo`);
+  assert.deepEqual(f.map((x) => [x.red, x.codigo, x.url]), [
+    ["tiktok", "tt-7234567890123456789", "https://www.tiktok.com/@cocina.demo/video/7234567890123456789"],
+    ["tiktok", "tt-ZMabc123", "https://vm.tiktok.com/ZMabc123/"],
+    ["tiktok", "tt-ZTdef456", "https://tiktok.com/t/ZTdef456/"],
+    ["youtube", "yt-AbCdEfGhIjK", "https://www.youtube.com/watch?v=AbCdEfGhIjK"],
+    ["youtube", "yt-ZyXwVuTsRqP", "https://www.youtube.com/shorts/ZyXwVuTsRqP"],
+  ]);
+});
+
+test("un enlace de otro sitio se acepta con un código estable, pero no una dirección de la red de la casa", () => {
+  const [a] = fuentesEn("receta en https://cocinademo.cl/videos/shakshuka#comentarios.");
+  assert.equal(a!.red, "otro");
+  assert.equal(a!.url, "https://cocinademo.cl/videos/shakshuka");
+  assert.match(a!.codigo, /^web-[0-9a-f]{14}$/);
+  assert.equal(fuentesEn("https://cocinademo.cl/videos/shakshuka")[0]!.codigo, a!.codigo);
+  assert.notEqual(fuentesEn("https://cocinademo.cl/videos/otra")[0]!.codigo, a!.codigo);
+  assert.deepEqual(fuentesEn("http://192.168.1.10/x http://localhost:3000/a http://nas.local/v ftp://ejemplo.com/a ejemplo.com/a"), []);
+  assert.equal(fuenteDe("https://www.instagram.com/p/Inventado01/")!.red, "instagram");
+  assert.equal(fuenteDe(null), null);
 });
 
 test("la foto es la elegida; si no, el final del último paso con clip", () => {

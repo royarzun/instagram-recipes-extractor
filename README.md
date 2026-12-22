@@ -6,7 +6,7 @@
 
 # Recetas guardadas
 
-**De los posts de cocina que guardas en Instagram a recetas que de verdad puedes cocinar.**
+**De los videos de cocina que guardas en Instagram, TikTok o YouTube a recetas que de verdad puedes cocinar.**
 
 Ingredientes ordenados, pasos cortos y el momento del video en que se hace cada uno.<br>
 Corre en tu equipo, con el LLM que elijas.
@@ -94,10 +94,11 @@ npm start
 ### Tu primera receta
 
 1. Abre <http://localhost:3210> y entra a **Agregar**.
-2. Pega uno o varios enlaces de Instagram y toca **Agregar**.
+2. Pega uno o varios enlaces de Instagram, TikTok o YouTube y toca **Agregar**. Un enlace de otro sitio con video se intenta
+   leer igual. Cada receta muestra de dónde salió, con el enlace al original.
 3. Espera a que diga «Lista». La primera vez tarda más, porque se descarga el modelo que transcribe el audio.
 
-Si un post es privado o Instagram no deja leerlo, usa **Subir a mano** con el texto, el video o ambos.
+Si un post es privado o la red no deja leerlo, usa **Subir a mano** con el texto, el video o ambos.
 
 ## En el celular
 
@@ -122,7 +123,7 @@ La app mostrará su portada y pedirá iniciar sesión.
 
 Instálala como app: en iPhone, **Compartir → Agregar a inicio**; en Android, **⋮ → Instalar app**. Así se abre a
 pantalla completa, con su ícono, y muestra las recetas que ya viste aunque el equipo esté apagado. Para eso necesita HTTPS:
-entra por Tailscale. En Android, además, aparece al **compartir** un post desde Instagram, y lo deja listo para agregar.
+entra por Tailscale. En Android, además, aparece al **compartir** un post desde Instagram, TikTok o YouTube, y lo deja listo para agregar.
 
 > [!WARNING]
 > No publiques la app directamente en internet. Está pensada para tu equipo, tu red o una red privada como Tailscale.
@@ -198,7 +199,7 @@ todos como estimados, así que la mayoría queda «incompleta». Para medir otro
 
 ```mermaid
 flowchart LR
-    A[Enlace de Instagram] --> B[yt-dlp<br>texto y video]
+    A[Enlace de Instagram, TikTok o YouTube] --> B[yt-dlp<br>texto y video]
     B --> C[ffmpeg<br>capturas numeradas]
     B --> D[Whisper<br>transcripción]
     B -->|texto| E[LLM]
@@ -261,7 +262,7 @@ npm install && npm start        # sin Docker
 
 | Qué pasa | Qué hacer |
 |---|---|
-| «Instagram no dejó leer este post sin iniciar sesión» | Puede ser privado o un bloqueo temporal. Prueba más tarde o usa **Subir a mano** |
+| «Instagram no dejó leer este post sin iniciar sesión» (o TikTok, YouTube, el sitio) | Puede ser privado o un bloqueo temporal. Prueba más tarde o usa **Subir a mano** |
 | «Falta instalar "uvx"», «"uv"» o «"ffmpeg"» | Instala los requisitos de [Sin Docker](#sin-docker) y vuelve a abrir la terminal |
 | «No hay ningún LLM configurado» | Agrega una API key a `.env` y reinicia |
 | «No respetó el formato de receta» | Elige otro modelo en **Ajustes**. Debe aceptar imágenes |
@@ -273,8 +274,8 @@ npm install && npm start        # sin Docker
 
 ## Uso responsable
 
-- La app lee posts públicos sin iniciar sesión y nunca pide tu contraseña ni tus cookies de Instagram. Aun así, sus
-  [términos](https://help.instagram.com/581066165581870) prohíben la recolección automatizada. Úsala bajo tu responsabilidad,
+- La app lee posts públicos sin iniciar sesión y nunca pide tu contraseña ni tus cookies de ninguna red. Aun así, los
+  términos de [Instagram](https://help.instagram.com/581066165581870), TikTok y YouTube prohíben la recolección automatizada. Úsala bajo tu responsabilidad,
   con posts que guardaste para ti.
 - Las recetas, fotos y videos son de quienes los publicaron. No los redistribuyas sin permiso.
 - La IA se equivoca. Revisa lo marcado con ≈, sobre todo si hay alergias. La información nutricional es una estimación teórica

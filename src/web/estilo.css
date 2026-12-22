@@ -450,3 +450,18 @@ details.cocinadas { border-bottom: 1px solid var(--linea); }
 .clave-temporal { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; border-radius: 12px; background: var(--gris); }
 .clave-temporal code { flex: 1; font-size: 1.15rem; font-weight: 600; user-select: all; }
 .seccion-ajustes > p { margin: 0; }
+
+/* De dónde viene cada post: su red o el sitio */
+.icono-red .relleno { fill: currentColor; stroke: none; }
+.icono-red .hueco { fill: var(--fondo); stroke: none; }
+.fuente a { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; padding: 4px 0; }
+.fuente b { color: var(--tinta); font-weight: 600; text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; }
+.fuente .icono-red { width: 18px; height: 18px; color: var(--tinta); }
+.fuente .afuera { width: 16px; height: 16px; }
+.estado .icono-red { width: 14px; height: 14px; stroke-width: 2.4; vertical-align: -2px; margin-right: 3px; }
+.reconocidos { display: grid; gap: 8px; margin: 8px 0; }
+.reconocidos p { margin: 0; }
+.fichita.red { cursor: default; min-height: 32px; padding: 4px 12px 4px 10px; }
+.fichita.red .icono-red { width: 16px; height: 16px; }
+.nota { color: var(--tinta); display: flex; gap: 10px; align-items: flex-start; background: var(--gris); padding: 12px 14px; border-radius: 12px; font-size: .9rem; }
+.nota .icono-red { width: 18px; height: 18px; margin-top: 1px; }

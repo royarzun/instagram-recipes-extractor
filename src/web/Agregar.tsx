@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { autorComoSeEscribe, fuenteDe, fuentesEn, NOMBRE_RED, sitioDe, type Red } from "../comun/fuentes.ts";
 import type { Post, Resumen } from "../comun/receta.ts";
 import { api, mensajeDe, useApi } from "./api.ts";
 import type { TableroPropio } from "../comun/tableros.ts";
-import { Cabecera, Foto, Icono } from "./piezas.tsx";
+import { Cabecera, Foto, Icono, IconoRed } from "./piezas.tsx";
 import { CrearTablero } from "./GuardarEn.tsx";
 import { tomarCompartido } from "./compartido.ts";
 
@@ -27,6 +28,32 @@ function ElegirTableros({ elegidos, cambiar, propios: { propios, error, recargar
       {creando && <CrearTablero cerrar={() => setCreando(false)} creado={(t) => { setCreando(false); cambiar([...elegidos, t.id]); void recargar(); }} />}
     </fieldset>
   );
+}
+
+/** Lo que se reconoce en lo pegado, antes de enviarlo: de qué red es cada enlace. */
+function Reconocidos({ texto }: { texto: string }) {
+  const fuentes = useMemo(() => fuentesEn(texto), [texto]);
+  if (!texto.trim()) return <p className="suave">Puedes pegar varios a la vez.</p>;
+  if (!fuentes.length) return <p className="suave" aria-live="polite">Todavía no reconozco ningún enlace.</p>;
+  const redes = (["instagram", "tiktok", "youtube"] as const).filter((r) => fuentes.some((f) => f.red === r));
+  const otros = [...new Set(fuentes.filter((f) => f.red === "otro").map((f) => sitioDe(f.url)))];
+  return (
+    <div className="reconocidos" aria-live="polite">
+      <p className="suave">{fuentes.length} {fuentes.length === 1 ? "enlace" : "enlaces"}:</p>
+      {redes.length > 0 && <ul className="fichitas">{redes.map((r) => <li key={r} className="fichita red"><IconoRed red={r} />{NOMBRE_RED[r]}</li>)}</ul>}
+      {otros.length > 0 && <p className="nota"><IconoRed red="otro" />
+        <span>{otros.join(", ")} no {otros.length === 1 ? "es" : "son"} de Instagram, TikTok ni YouTube. Lo intentaremos leer igual.</span></p>}
+    </div>
+  );
+}
+
+/** «@autor» con el ícono de su red, o el sitio si no es una red conocida. */
+function Origen({ post }: { post: Post }) {
+  const f = fuenteDe(post.url);
+  if (!f) return post.autor ? <> · {post.autor}</> : null;
+  const red: Red = f.red;
+  const quien = red === "otro" ? sitioDe(f.url) : post.autor ? autorComoSeEscribe(red, post.autor) : NOMBRE_RED[red];
+  return <> · <IconoRed red={red} />{quien}</>;
 }
 
 export function Agregar() {
@@ -78,9 +105,9 @@ export function Agregar() {
     <Cabecera titulo="Trae una receta" />
     <div className="pagina angosto">
       <form onSubmit={enviar}>
-        <label htmlFor="enlaces">Enlaces de Instagram</label>
-        <textarea id="enlaces" rows={4} value={enlaces} onChange={(e) => setEnlaces(e.target.value)} placeholder="https://www.instagram.com/reel/…" required />
-        <p className="suave">Puedes pegar varios a la vez.</p>
+        <label htmlFor="enlaces">Enlaces de Instagram, TikTok o YouTube</label>
+        <textarea id="enlaces" rows={4} value={enlaces} onChange={(e) => setEnlaces(e.target.value)} placeholder="Pega uno o varios enlaces" required />
+        <Reconocidos texto={enlaces} />
         <label className="casilla"><input type="checkbox" checked={conVideo} onChange={(e) => setConVideo(e.target.checked)} />
           <span>Analizar siempre el video<small>Agrega un clip a cada paso. Sin esto, el video solo se usa si el texto no alcanza: es más rápido y gasta menos.</small></span></label>
         <ElegirTableros elegidos={tableros} cambiar={setTableros} propios={tablerosPropios} />
@@ -88,7 +115,7 @@ export function Agregar() {
       </form>
       <details>
         <summary>Subir a mano</summary>
-        <p className="suave">Para posts privados o que Instagram no deja leer.</p>
+        <p className="suave">Para posts privados o que la red no deja leer.</p>
         <form onSubmit={enviarManual}>
           <label htmlFor="texto">Texto del post</label><textarea id="texto" name="texto" rows={5} />
           <label htmlFor="video">Video</label><input id="video" name="video" type="file" accept="video/*" />
@@ -104,7 +131,7 @@ export function Agregar() {
         {posts?.map((p) => (
           <li key={p.codigo}>
             <Foto src={recetas?.find((r) => r.codigo === p.codigo)?.miniatura} className={p.estado === "procesando" ? "cargando" : ""} />
-            <div><span className={`estado ${p.estado}`}>{ESTADOS[p.estado]}{p.autor && ` · @${p.autor}`}</span>
+            <div><span className={`estado ${p.estado}`}>{ESTADOS[p.estado]}<Origen post={p} /></span>
               {p.estado === "listo" && recetas?.filter((r) => r.codigo === p.codigo).map((r) => <a key={r.id} href={`#/receta/${r.id}`}>{r.titulo}</a>)}
               {p.estado !== "listo" && <p className="recorte">{p.texto?.slice(0, 90) ?? p.codigo}</p>}{p.mensaje && <p className="suave">{p.mensaje}</p>}</div>
             {(p.estado === "error" || p.mensaje) && p.estado !== "procesando" &&

@@ -14,7 +14,8 @@ import { CambioEvaluacion, META, Receta } from "../comun/receta.ts";
 import { NombreRepetido, type Almacen } from "./almacen.ts";
 import type { Cola } from "./cola.ts";
 import { asegurarFoto, asegurarFotos } from "./fotos.ts";
-import { codigosEn, esCodigo, urlDe } from "./instagram.ts";
+import { fuentesEn } from "../comun/fuentes.ts";
+import { esCodigo } from "./redes.ts";
 import type { Proveedor } from "./llm/proveedor.ts";
 import { aSchemaOrg } from "./schemaorg.ts";
 import { duracion } from "./video.ts";
@@ -179,10 +180,11 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, ajustes = 
   app.get("/api/posts", (c) => c.json(almacen.posts()));
   app.post("/api/posts", async (c) => {
     const { enlaces, conVideo, tableros } = z.object({ enlaces: z.string().max(200_000), conVideo: z.boolean(), tableros: z.array(z.number()).max(200).default([]) }).parse(await c.req.json());
-    const codigos = codigosEn(enlaces);
-    if (!codigos.length) throw falla(400, "No encontré ningún enlace de Instagram. Debe verse como instagram.com/p/… o instagram.com/reel/…");
+    const fuentes = fuentesEn(enlaces);
+    if (!fuentes.length) throw falla(400, "No encontré ningún enlace. Pega uno de Instagram, TikTok, YouTube u otro sitio con video.");
     tablerosValidos(tableros);
-    const nuevos = codigos.filter((x) => almacen.agregarPost({ codigo: x, url: urlDe(x), conVideo }));
+    const nuevos = fuentes.filter((f) => almacen.agregarPost({ codigo: f.codigo, url: f.url, conVideo }));
+    const codigos = fuentes.map((f) => f.codigo);
     almacen.agregarATableros(codigos, tableros);
     void cola.avisar();
     return c.json({ nuevos: nuevos.length, repetidos: codigos.length - nuevos.length });
@@ -192,11 +194,11 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, ajustes = 
     const texto = String(f.get("texto") ?? "").trim(), video = f.get("video"), enlace = String(f.get("enlace") ?? "");
     const conArchivo = video instanceof File && video.size > 0;
     if (!texto && !conArchivo) throw falla(400, "Pega el texto de la receta o elige un video.");
-    const deInstagram = codigosEn(enlace)[0];
+    const original = fuentesEn(enlace)[0];
     const pedidos = f.getAll("tableros");
     if (pedidos.length > 200) throw falla(400, "Son demasiados tableros.");
     const tableros = tablerosValidos(pedidos.map(Number));
-    const id = deInstagram ?? `manual-${randomBytes(6).toString("hex")}`;
+    const id = original?.codigo ?? `manual-${randomBytes(6).toString("hex")}`;
     if (almacen.tieneEdiciones(id)) throw falla(409, "Ese post tiene recetas editadas por ti. Restaura la versión original antes de reemplazarlo.");
     if (almacen.post(id)?.estado === "procesando") throw falla(409, "Ese post se está procesando. Espera a que termine.");
     const carpeta = path.join(videos, id);
@@ -211,7 +213,7 @@ export function crearRutas({ almacen, cola, proveedores, videos, web, ajustes = 
       await rename(nuevo, ruta);
     }
     const datos = { texto, videos: conArchivo ? ["01.mp4"] : [] };
-    if (!almacen.agregarPost({ codigo: id, url: deInstagram ? urlDe(deInstagram) : null, conVideo: conArchivo, ...datos })) {
+    if (!almacen.agregarPost({ codigo: id, url: original?.url ?? null, conVideo: conArchivo, ...datos })) {
       const antes = almacen.post(id)!;
       almacen.cambiarPost(id, { texto: texto || antes.texto || "", con_video: conArchivo || antes.con_video, estado: "pendiente",
         ...(conArchivo && { videos: datos.videos, transcripcion: null, miniatura: null }) });

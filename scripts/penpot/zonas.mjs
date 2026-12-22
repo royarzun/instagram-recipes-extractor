@@ -32,6 +32,7 @@ async function zonas(pantalla, prep, lista, foto) {
 const S = process.argv[2];
 await zonas("01-inicio", () => ir("/"), [...tabs, ["a[href='#/receta/8']", "07-receta"], ["a.tablero-mini[href*='tablero/2']", "05-tablero"], [() => p.getByRole("button", { name: "Nuevo" }), "13-crear-tablero"]]);
 await zonas("02-agregar", () => ir("/agregar"), [...tabs, ["a[href='#/receta/8']", "07-receta"]]);
+await zonas("02b-agregar-enlaces", async () => { await ir("/agregar"); await p.fill("#enlaces", "https://youtu.be/DemoPegado1"); }, [...tabs]);
 await zonas("03-compras", () => ir("/compras"), [...tabs]);
 await zonas("04-ajustes", () => ir("/ajustes"), [...tabs,
   [() => p.locator(".lista-personas button").first(), "18-persona"], [() => p.getByRole("button", { name: "Agregar persona" }), "17-agregar-persona"],

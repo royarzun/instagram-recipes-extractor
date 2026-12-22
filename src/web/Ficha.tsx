@@ -16,7 +16,7 @@ import { enlaceTablero } from "./FilaTableros.tsx";
 import { GuardarEn } from "./GuardarEn.tsx";
 import { precisarRuta, puedeSalir, rutaActual, rutaPrevia, volverA } from "./navegacion.ts";
 import { Nutricional } from "./Nutricional.tsx";
-import { Estimado, Foto, Icono, Play } from "./piezas.tsx";
+import { Estimado, Foto, Icono, LineaFuente, Play } from "./piezas.tsx";
 import { guardarProgreso, olvidarProgreso, progresoDe } from "./progreso.ts";
 
 /** Una fila de ingrediente: la cantidad en su columna, y "≈" si la calculó la IA. */
@@ -106,7 +106,7 @@ export function Ficha({ id, cocinando, porciones: porcionesRuta, paso: pasoRuta 
           <button className="fuerte" aria-haspopup="dialog" onClick={() => setGuardando(true)}>Guardar</button>
         </div>
         <h1>{d.titulo}</h1>
-        {post.url && <p className="autor">Receta de <a href={post.url} target="_blank" rel="noreferrer">{post.autor ? `@${post.autor}` : "Instagram"}</a></p>}
+        {post.url && <LineaFuente url={post.url} autor={post.autor} />}
         {errorTableros ? <p className="aviso" role="alert">No pudimos cargar tus tableros. {errorTableros}</p>
           : enTableros.length > 0 && <p className="autor en-tableros">En {enTableros.map((t, i) => <span key={t.id}>{i > 0 && ", "}<a href={enlaceTablero(String(t.id))}>{t.nombre}</a></span>)}</p>}
         <ul className="datos">

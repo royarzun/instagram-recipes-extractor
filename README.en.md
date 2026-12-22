@@ -6,7 +6,7 @@
 
 # Recetas guardadas
 
-**From the cooking posts you save on Instagram to recipes you can actually cook.**
+**From the cooking videos you save on Instagram, TikTok or YouTube to recipes you can actually cook.**
 
 Tidy ingredients, short steps, and the moment in the video where each one happens.<br>
 Runs on your own machine, with the LLM of your choice.
@@ -92,10 +92,11 @@ npm start
 ### Your first recipe
 
 1. Open <http://localhost:3210> and go to **Agregar** (Add).
-2. Paste one or more Instagram links and tap **Agregar**.
+2. Paste one or more Instagram, TikTok or YouTube links and tap **Agregar**. A link from another site with a video is
+   tried anyway. Each recipe shows where it came from, linking to the original.
 3. Wait until it says «Lista» (Ready). The first time takes longer, because it downloads the model that transcribes the audio.
 
-If a post is private or Instagram won't let it be read, use **Subir a mano** (Upload manually) with the caption, the video,
+If a post is private or the network won't let it be read, use **Subir a mano** (Upload manually) with the caption, the video,
 or both.
 
 ## On your phone
@@ -172,7 +173,7 @@ have to pick one.
 
 ```mermaid
 flowchart LR
-    A[Instagram link] --> B[yt-dlp<br>caption and video]
+    A[Instagram, TikTok or YouTube link] --> B[yt-dlp<br>caption and video]
     B --> C[ffmpeg<br>numbered frames]
     B --> D[Whisper<br>transcript]
     B -->|caption| E[LLM]
@@ -243,8 +244,8 @@ npm install && npm start        # without Docker
 
 ## Responsible use
 
-- The app reads public posts without logging in and never asks for your Instagram password or cookies. Even so, Instagram's
-  [terms](https://help.instagram.com/581066165581870) prohibit automated collection. Use it at your own risk, with posts
+- The app reads public posts without logging in and never asks for your password or cookies on any network. Even so, the terms of
+  [Instagram](https://help.instagram.com/581066165581870), TikTok and YouTube prohibit automated collection. Use it at your own risk, with posts
   you saved for yourself.
 - Recipes, photos and videos belong to the people who posted them. Don't redistribute them without permission.
 - AI makes mistakes. Check whatever is marked with ≈, especially if allergies are involved. Nutrition information is a
