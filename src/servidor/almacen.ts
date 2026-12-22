@@ -2,11 +2,17 @@ import { DatabaseSync } from "node:sqlite";
 import type { Cocinada, DatosCocinada, VezCocinada } from "../comun/cocinadas.ts";
 import { cambiarCompra, comprar, type CambioCompra, type Compra, type RecetaEnLista } from "../comun/compras.ts";
 import { nombreFoto, portadaDe } from "../comun/foto.ts";
+import { fuenteDe, NOMBRE_RED, sitioDe } from "../comun/fuentes.ts";
 import { firmaDe, type Nutricion } from "../comun/nutricion.ts";
 import { Receta, type Calidad, type CambioEvaluacion, type Evaluacion, type Post, type RecetaGuardada, type Resumen } from "../comun/receta.ts";
 import type { TableroPropio } from "../comun/tableros.ts";
 
 type Fila = Record<string, any>;
+/** Para que buscar «tiktok», «youtube» o el sitio encuentre lo que vino de ahí. */
+const redBuscable = (url: string | null) => {
+  const f = fuenteDe(url);
+  return !f ? "" : f.red === "otro" ? sitioDe(f.url) : NOMBRE_RED[f.red];
+};
 /** La foto de la receta: el momento elegido del video o, si no hay, la del post. */
 const miniaturaDe = (codigo: string, delPost: string | null, d: Receta) => {
   const portada = portadaDe(d);
@@ -264,7 +270,7 @@ export class Almacen {
   restaurarReceta(id: number): boolean { return this.#db.prepare("UPDATE recetas SET editada = NULL WHERE id = ?").run(id).changes === 1; }
 
   resumenes(): Resumen[] {
-    return (this.#db.prepare(`SELECT r.id, coalesce(r.editada, r.original) datos, p.autor, p.miniatura, p.codigo, p.creado,
+    return (this.#db.prepare(`SELECT r.id, coalesce(r.editada, r.original) datos, p.autor, p.url, p.miniatura, p.codigo, p.creado,
       (SELECT json_group_array(tablero) FROM tablero_posts WHERE post = p.codigo) tableros,
       (SELECT max(fecha) FROM cocinadas WHERE receta = r.id) cocinada FROM recetas r
       JOIN posts p ON p.codigo = r.post ORDER BY p.orden DESC, r.id`).all() as Fila[]).map((f) => {
@@ -272,7 +278,7 @@ export class Almacen {
       return {
         id: f.id, codigo: f.codigo, titulo: d.titulo, clase: d.clase, tipo_plato: d.tipo_plato, ingrediente_principal: d.ingrediente_principal, dieta: d.dieta,
         minutos: d.minutos.valor, autor: f.autor, miniatura: miniaturaDe(f.codigo, f.miniatura, d),
-        busqueda: sinTildes([d.titulo, d.tipo_plato, d.ingrediente_principal, ...d.dieta, f.autor ?? "", ...d.ingredientes.map((i) => i.nombre)].join(" ")),
+        busqueda: sinTildes([d.titulo, d.tipo_plato, d.ingrediente_principal, ...d.dieta, f.autor ?? "", redBuscable(f.url), ...d.ingredientes.map((i) => i.nombre)].join(" ")),
         tableros: JSON.parse(f.tableros), creado: f.creado, cocinada: f.cocinada,
       };
     });

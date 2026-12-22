@@ -28,7 +28,7 @@ export function Inicio() {
   if (datos && !datos.length) return (
     <div className="pagina bienvenida">
       <h1>Aquí van a vivir tus recetas</h1>
-      <p className="suave">Pega el enlace de un post de Instagram y la app arma la receta, con un clip del video en cada paso.</p>
+      <p className="suave">Pega el enlace de un video de Instagram, TikTok o YouTube y la app arma la receta, con un clip del video en cada paso.</p>
       <a className="boton fuerte" href="#/agregar">Agregar la primera</a>
     </div>
   );

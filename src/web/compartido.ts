@@ -1,5 +1,5 @@
 /**
- * Lo que llega al compartir un post desde Instagram con la app instalada (Android): el sistema abre `/?text=…&url=…`.
+ * Lo que llega al compartir un post desde Instagram, TikTok o YouTube con la app instalada (Android): el sistema abre `/?text=…&url=…`.
  * Se pasa a Agregar y se deja la dirección limpia. Debe cargarse antes que `navegacion.ts`, que lee la ruta al empezar.
  */
 let compartido: string | null = null;

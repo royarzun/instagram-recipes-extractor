@@ -5,7 +5,7 @@ import { sePuedeCalcular } from "../comun/nutricion.ts";
 import type { Post, Receta } from "../comun/receta.ts";
 import type { Almacen } from "./almacen.ts";
 import { extraerRecetas, necesitaVideo } from "./extraer.ts";
-import { descargarVideos, leerPost } from "./instagram.ts";
+import { descargarVideos, leerPost, urlDe } from "./redes.ts";
 import type { Proveedor } from "./llm/proveedor.ts";
 import { estimarNutricion } from "./nutricion.ts";
 import { transcribir } from "./transcripcion.ts";
@@ -25,10 +25,10 @@ export interface Herramientas {
 }
 const REALES: Herramientas = { leerPost, descargarVideos, capturar, transcribir, crearMiniatura, estimarNutricion, pausaMs: 6_000 };
 
-/** Procesa los posts de a uno, con pausas entre visitas a Instagram. */
+/** Procesa los posts de a uno, con pausas entre visitas a las redes. */
 export class Cola {
   #activa: Promise<void> | null = null;
-  /** Compartidas entre las colas de todas las personas: con más cuentas no se visita Instagram más seguido ni de a dos. */
+  /** Compartidas entre las colas de todas las personas: con más cuentas no se visita una red más seguido ni de a dos. */
   static #ultimaVisita = 0;
   static #fila: Promise<unknown> = Promise.resolve();
   #almacen: Almacen;
@@ -100,7 +100,7 @@ export class Cola {
     let { texto, videos } = post;
     let tieneVideo = true;
     if (texto == null) {
-      const leido = await this.#visitar(() => this.#h.leerPost(post.codigo));
+      const leido = await this.#visitar(() => this.#h.leerPost(post.url ?? urlDe(post.codigo)));
       ({ texto, tieneVideo } = leido);
       this.#almacen.cambiarPost(post.codigo, { texto, autor: leido.autor });
     }
@@ -114,8 +114,8 @@ export class Cola {
     try {
       if (!videos.length) {
         if (!tieneVideo) throw new Error("El post no tiene video, solo fotos.");
-        videos = await this.#visitar(() => this.#h.descargarVideos(post.codigo, carpeta));
-        if (!videos.length) throw new Error("No se encontró ningún video en el post.");
+        videos = await this.#visitar(() => this.#h.descargarVideos(post.url ?? urlDe(post.codigo), carpeta));
+        if (!videos.length) throw new Error("No se encontró ningún video en el post, o pesa más de 300 MB.");
         this.#almacen.cambiarPost(post.codigo, { videos });
       }
       const rutas = videos.map((v) => path.join(carpeta, v));

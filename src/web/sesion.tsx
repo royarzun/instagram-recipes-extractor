@@ -33,7 +33,7 @@ export function Landing({ entrar }: { entrar: () => void }) {
         {[1, 2, 3, 4].map((n) => <img key={n} src={`/portada/${n}.jpg`} alt="" />)}
       </div>
       <div className="texto-landing">
-        <h1>Tus recetas de Instagram, listas para cocinar.</h1>
+        <h1>Tus recetas de Instagram, TikTok y YouTube, listas para cocinar.</h1>
         <p className="suave">Pega el link de un post de cocina y recibe una ficha ordenada, con un clip del video en cada paso.</p>
         <ul className="rasgos">{RASGOS.map(([t, d]) => <li key={t}><b>{t}</b><span className="suave">{d}</span></li>)}</ul>
         <button className="fuerte ancho" onClick={entrar}>Iniciar sesión</button>

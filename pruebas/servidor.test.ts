@@ -94,7 +94,7 @@ test("si el video falla, la receta se arma igual con el texto y queda avisado", 
 });
 
 test("un post con error no detiene a los demás", async () => {
-  const { almacen, cola } = montar(proveedorFalso({ recetas: [recetaIA()] }).proveedor, { leerPost: async (c) => { if (c === AAA) throw new Error("privado"); return { autor: null, texto: "t", tieneVideo: true }; } });
+  const { almacen, cola } = montar(proveedorFalso({ recetas: [recetaIA()] }).proveedor, { leerPost: async (url) => { if (url.includes(AAA)) throw new Error("privado"); return { autor: null, texto: "t", tieneVideo: true }; } });
   almacen.agregarPost({ codigo: AAA, url: null, conVideo: true });
   almacen.agregarPost({ codigo: BBB, url: null, conVideo: true });
   await cola.avisar();
@@ -115,13 +115,32 @@ test("lo editado a mano no se pisa al reprocesar, y se puede restaurar", async (
   assert.equal(almacen.receta(1)!.datos.titulo, "Tortilla");
 });
 
-test("agregar enlaces: cuenta nuevos y repetidos, y rechaza lo que no es de Instagram", async () => {
+test("agregar enlaces: cuenta nuevos y repetidos, y rechaza un texto sin enlaces", async () => {
   const { cola, pedir } = montar(proveedorFalso({ recetas: [recetaIA()] }).proveedor);
   const enlaces = `https://www.instagram.com/p/${AAA}/ https://www.instagram.com/reel/${BBB}/`;
   assert.deepEqual(await (await pedir("/api/posts", "POST", { enlaces, conVideo: true })).json(), { nuevos: 2, repetidos: 0 });
   assert.deepEqual(await (await pedir("/api/posts", "POST", { enlaces, conVideo: true })).json(), { nuevos: 0, repetidos: 2 });
-  assert.equal((await pedir("/api/posts", "POST", { enlaces: "https://ejemplo.com", conVideo: true })).status, 400);
+  for (const enlaces of ["hola", "https://www.instagram.com/alguien/", "http://192.168.1.10/video"])
+    assert.equal((await pedir("/api/posts", "POST", { enlaces, conVideo: true })).status, 400, enlaces);
   await cola.avisar();
+});
+
+test("TikTok, YouTube y otros sitios: cada post se lee desde su propio enlace, y su red se puede buscar", async () => {
+  const leidos: string[] = [], bajados: string[] = [];
+  const { almacen, cola, pedir } = montar(proveedorFalso({ recetas: [recetaIA()] }, { recetas: [recetaIA()] }, { recetas: [recetaIA()] }).proveedor, {
+    leerPost: async (url) => { leidos.push(url); return { autor: "cocina", texto: "Tortilla: 2 huevos", tieneVideo: true }; },
+    descargarVideos: async (url) => { bajados.push(url); return ["01.mp4"]; },
+  });
+  const enlaces = "https://www.tiktok.com/@cocina/video/7234567890123456789 https://youtu.be/AbCdEfGhIjK https://cocinademo.cl/v/1";
+  assert.deepEqual(await (await pedir("/api/posts", "POST", { enlaces, conVideo: true })).json(), { nuevos: 3, repetidos: 0 });
+  await cola.avisar();
+  const urls = ["https://www.tiktok.com/@cocina/video/7234567890123456789", "https://www.youtube.com/watch?v=AbCdEfGhIjK", "https://cocinademo.cl/v/1"];
+  assert.deepEqual(leidos, urls);
+  assert.deepEqual(bajados, urls);
+  assert.deepEqual(almacen.posts().map((p) => p.url).sort(), [...urls].sort());
+  assert.ok(almacen.post("tt-7234567890123456789") && almacen.post("yt-AbCdEfGhIjK"));
+  const busquedas = almacen.resumenes().map((r) => r.busqueda);
+  for (const red of ["tiktok", "youtube", "cocinademo.cl"]) assert.ok(busquedas.some((b) => b.includes(red)), red);
 });
 
 test("los videos se sirven por rangos y no se puede salir de la carpeta", async () => {

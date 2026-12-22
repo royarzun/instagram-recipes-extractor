@@ -11,6 +11,7 @@ refleja en el prototipo en el mismo trabajo**, no después.
 | Pantallas iPhone | Cada pantalla en un marco de iPhone Pro Max, con su nombre y ruta |
 | Prototipo | Un tablero por pantalla (440×956) con zonas clickeables `Zona → <destino>` y cinco flujos: «Recorrido completo» (Inicio), «Ver lo cocinado» (Cocinadas por fecha), «Entrar y administrar personas» (Landing), «Primer ingreso de una persona» (Crea tu contraseña) y «Cuenta de una persona» (Ajustes — persona) |
 | Diseño — Cuentas | La propuesta de cuentas y sesiones aprobada antes de implementarla, con sus decisiones. Referencia: lo vigente está en las otras páginas |
+| Diseño — Fuentes | La propuesta de recetas de Instagram, TikTok, YouTube y otros sitios (la red reconocida al pegar, la fuente enlazada en la receta), aprobada antes de implementarla. Referencia: lo vigente está en las otras páginas |
 
 ## Convenciones
 

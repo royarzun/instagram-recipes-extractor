@@ -23,8 +23,11 @@ const ir = async (h) => { await p.goto(BASE + "#" + h); await p.reload(); await 
 const foto = async (n) => { await quieto(); await p.screenshot({ path: `${OUT}/${n}.png` }); console.log("ok", n); };
 const intentar = async (n, f) => { try { await f(); await foto(n); } catch (e) { console.log("FALLO", n, e.message.split("\n")[0]); } };
 
+const PEGADOS = ["https://www.instagram.com/reel/DemoPegado1/", "https://www.tiktok.com/@cocina.demo/video/7000000000000000099",
+  "https://youtu.be/DemoPegado1", "https://www.cocinademo.cl/videos/shakshuka"].join("\n");
 await intentar("01-inicio", () => ir("/"));
 await intentar("02-agregar", () => ir("/agregar"));
+await intentar("02b-agregar-enlaces", async () => { await ir("/agregar"); await p.fill("#enlaces", PEGADOS); await p.locator("#enlaces").blur(); });
 await intentar("03-compras", () => ir("/compras"));
 await intentar("04-ajustes", () => ir("/ajustes"));
 await intentar("05-tablero", () => ir("/tablero/2"));

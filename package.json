@@ -2,7 +2,7 @@
   "name": "recetas-guardadas",
   "version": "0.1.0",
   "private": true,
-  "description": "Convierte posts de cocina de Instagram en recetas ordenadas, con un clip del video por paso",
+  "description": "Convierte videos de cocina de Instagram, TikTok y YouTube en recetas ordenadas, con un clip del video por paso",
   "license": "MIT",
   "type": "module",
   "engines": {

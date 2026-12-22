@@ -250,8 +250,13 @@ for (const [n, d] of [...DEMOS.entries()].reverse()) {
   const carpeta = path.join(DATOS, "videos", codigo);
   mkdirSync(carpeta, { recursive: true });
   await video(d, carpeta, n + 1);
-  almacen.agregarPost({ codigo, url: null, conVideo: true, texto: `${d.titulo}. Receta de demostración.`, videos: ["01.mp4"] });
-  almacen.cambiarPost(codigo, { estado: "listo", miniatura: "01.jpg", autor: d.autor, transcripcion: "" });
+  // Enlaces inventados, repartidos entre las redes, para que cada receta muestre de dónde vino. No llevan a ningún post real.
+  const red = n % 3;
+  const url = [`https://www.instagram.com/p/${codigo}/`, `https://www.tiktok.com/@${d.autor}/video/70000000000000000${n}`,
+    `https://www.youtube.com/watch?v=Demo${String(n).padStart(3, "0")}xyzA`][red]!;
+  const autor = red === 2 ? "Cocina Demo" : d.autor;
+  almacen.agregarPost({ codigo, url, conVideo: true, texto: `${d.titulo}. Receta de demostración.`, videos: ["01.mp4"] });
+  almacen.cambiarPost(codigo, { estado: "listo", miniatura: "01.jpg", autor, transcripcion: "" });
   const receta: Receta = {
     titulo: d.titulo, clase: "receta", falta: null, porciones: { valor: d.porciones, estimado: false }, minutos: { valor: d.minutos, estimado: false },
     dificultad: d.dificultad, tipo_plato: d.tipo, ingrediente_principal: d.principal, dieta: d.dieta, ingredientes: d.ingredientes,
